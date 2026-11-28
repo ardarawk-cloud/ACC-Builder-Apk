@@ -1,0 +1,10 @@
+{
+  "request_id": "psl-v47-boss-hb-daily-popup-20261128",
+  "project_id": "papa-sauce-lab",
+  "version": 47,
+  "release_channel": "V2_STABLE",
+  "action": "build_existing",
+  "requested_at": "2026-11-28",
+  "scope": "Publish accurate Sisa HB closing balance with daily ledger carryforward and optional itemized daily activity including production/stock-out by product, transactions and PSK PSP PSBK distribution. Boss report website already updated for read-only popups. Preserve data, signature, pairing, existing v46 OCR category fixes.",
+  "signing": "Use existing canonical V2 signing certificate and package com.nadmo.papasaucelab, abort on identity mismatch. Never uninstall."
+}
