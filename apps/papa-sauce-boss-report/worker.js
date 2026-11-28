@@ -252,6 +252,22 @@ function openDay(day){
   [p.product,fmt(r.incoming||0),fmt(r.outgoing||0),fmt(r.remaining||0)].forEach(x=>cell(tr,x));
  }
  stock.append(tb);
+ const dist=sectionDay(root,'Pengiriman ke Outlet Hari Ini');
+ if(Array.isArray(d.outletDetails)){
+  const sum=d.outletQty||{};
+  for(const outlet of OUTLET_ORDER){
+   lineDay(dist,outlet==='PSB'?'PSBK':outlet,fmt(sum[outlet]||0)+' pax');
+  }
+  for(const item of d.outletDetails){
+   lineDay(dist,(item.outlet==='PSB'?'PSBK':item.outlet)+' · '+String(item.product||''),fmt(item.qty||0)+' pax');
+  }
+  if(!d.outletDetails.length){
+   const p=document.createElement('p');p.className='day-note';p.textContent='Tidak ada pengiriman outlet pada tanggal ini.';dist.append(p);
+  }
+ }else{
+  const p=document.createElement('p');p.className='day-note';
+  p.textContent='Detail outlet harian tersedia setelah laporan dikirim memakai APK v47.';dist.append(p);
+ }
  if(Object.keys(d.expenseCategories||{}).length){
   const costs=sectionDay(root,'Pengeluaran per Kategori');
   Object.entries(d.expenseCategories).sort((a,b)=>b[1]-a[1]).forEach(([c,n])=>lineDay(costs,c,money(n)));
