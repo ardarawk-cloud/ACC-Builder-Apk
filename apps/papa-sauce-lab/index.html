@@ -4291,28 +4291,74 @@ window.PSLLocalDate = function(d){
   const stamp=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
   const pad=n=>String(n).padStart(2,'0');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function summarize(transactions,movements,asOf){
+  // V47: add daily funding balance and read-only drill-down details to boss snapshots.
+  // Keep v1 schema and existing fields for old dashboards.
+  async function summarize(transactions,movements,asOf){
     const ts=(transactions||[]).filter(t=>active(t)&&stamp(t.date)&&t.date<=asOf);
     const ms=(movements||[]).filter(m=>active(m)&&stamp(m.date)&&m.date<=asOf&&['restock','stockout'].includes(m.type)&&products().includes(m.product));
+    const [snapshots,legacySetting]=await Promise.all([dbGetAll('snapshots'),dbGet('settings','openingHB')]);
+    const dailySnaps=(snapshots||[]).filter(x=>x&&x.date&&x.type!=='period_end').sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const openingAt=(date)=>{
+      // Carry-forward mirrors PSL v18 opening18, using the last closed snapshot,
+      // then applying only newer transactions. A reset boundary starts fresh.
+      const boundary=PSL34Boundary(date);
+      const previous=dailySnaps.filter(x=>x.date<date&&(!boundary||x.date>=boundary));
+      const last=previous.length?previous[previous.length-1]:null;
+      let balance=last?Number(last.closingRegister??last.totalRegister??0):0;
+      const since=last?last.date:(boundary||'0000-01-01');
+      if(last||boundary){
+        for(const t of ts.filter(x=>x.date<date&&x.date>since&&(!boundary||x.date>=boundary)).sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
+          if(t.type==='hb_initial')balance=safeNum(t.amount);
+          else if(t.type==='hb_add'||t.type==='sales')balance+=safeNum(t.amount);
+          else if(t.type==='expense')balance-=safeNum(t.amount);
+        }
+        return balance;
+      }
+      const initials=ts.filter(x=>x.type==='hb_initial'&&x.date<=date).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.datetime||'').localeCompare(String(b.datetime||'')));
+      if(initials.length){
+        const base=initials[initials.length-1];balance=safeNum(base.amount);
+        for(const t of ts.filter(x=>x.date>=base.date&&x.date<date&&x.id!==base.id)){
+          if(t.type==='hb_add'||t.type==='sales')balance+=safeNum(t.amount);
+          else if(t.type==='expense')balance-=safeNum(t.amount);
+        }
+        return balance;
+      }
+      return safeNum(legacySetting?.value||0);
+    };
     const monthsSet=new Set([asOf.slice(0,7)]);
     for(const t of ts)monthsSet.add(t.date.slice(0,7));
     for(const m of ms)monthsSet.add(m.date.slice(0,7));
     const monthsList=Array.from(monthsSet).sort().reverse().slice(0,36).sort();
-    const result={schema:'psl-boss-v1',appVersion:34,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
+    const result={schema:'psl-boss-v1',appVersion:47,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
+    const MAX_DETAIL_PER_MONTH=280;
     for(const mon of monthsList){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();
       const first=mon+'-01';
-      const daily=Array.from({length:last},(_,i)=>({day:pad(i+1),date:mon+'-'+pad(i+1),production:0,stockOut:0,sales:0,expenses:0}));
+      const daily=Array.from({length:last},(_,i)=>({day:pad(i+1),date:mon+'-'+pad(i+1),production:0,stockOut:0,sales:0,expenses:0,hbAdd:0,openingHB:0,closingHB:0,expenseCategories:{},details:[],detailsTruncated:false}));
       const byDay=Object.fromEntries(daily.map(x=>[x.date,x]));
       const monthTx=ts.filter(x=>x.date.startsWith(mon));
-      const m={sales:0,expenses:0,hbAdd:0,production:0,stockOut:0,distributed:0,categories:{},products:{},outlets:[],daily};
+      const m={sales:0,expenses:0,hbAdd:0,production:0,stockOut:0,distributed:0,categories:{},products:{},outlets:[],daily,openingHB:openingAt(first),closingHB:null};
+      let countDetails=0;
       for(const t of monthTx){
         const n=safeNum(t.amount),d=byDay[t.date];if(!d)continue;
         if(t.type==='sales'){m.sales+=n;d.sales+=n}
-        else if(t.type==='expense'){m.expenses+=n;d.expenses+=n;const cat=String(t.category||'Lainnya').slice(0,45);m.categories[cat]=(m.categories[cat]||0)+n}
-        else if(t.type==='hb_add')m.hbAdd+=n;
+        else if(t.type==='expense'){m.expenses+=n;d.expenses+=n;const cat=String(t.category||'Lainnya').slice(0,45);m.categories[cat]=(m.categories[cat]||0)+n;d.expenseCategories[cat]=(d.expenseCategories[cat]||0)+n}
+        else if(t.type==='hb_add'){m.hbAdd+=n;d.hbAdd+=n}
+        if(['sales','expense','hb_add'].includes(t.type)){
+          if(countDetails++<MAX_DETAIL_PER_MONTH)d.details.push({type:t.type,amount:n,category:String(t.category||'').slice(0,35),channel:String(t.channel||'').slice(0,25),note:String(t.note||'').slice(0,100)});
+          else d.detailsTruncated=true;
+        }
       }
+      let running=m.openingHB;
+      for(const d of daily){
+        const reset=monthTx.find(t=>t.date===d.date&&t.type==='hb_initial');
+        if(reset)running=safeNum(reset.amount);
+        d.openingHB=running;
+        running+=d.hbAdd+d.sales-d.expenses;
+        d.closingHB=running;
+      }
+      m.closingHB=running;
       const outletTotals={};
       for(const p of products()){
         const allProduct=ms.filter(x=>x.product===p);
@@ -4324,8 +4370,7 @@ window.PSLLocalDate = function(d){
           const entries=inMonth.filter(x=>x.date===day.date);
           const incoming=entries.filter(x=>x.type==='restock').reduce((n,x)=>n+safeNum(x.qty),0);
           const outgoing=entries.filter(x=>x.type==='stockout').reduce((n,x)=>n+safeNum(x.qty),0);
-          balance+=incoming-outgoing;
-          incTotal+=incoming;outTotal+=outgoing;
+          balance+=incoming-outgoing;incTotal+=incoming;outTotal+=outgoing;
           day.production+=incoming;day.stockOut+=outgoing;
           if(balance<0)negative=true;
           rows.push({day:day.day,incoming,outgoing,remaining:balance});
@@ -4383,7 +4428,7 @@ window.PSLLocalDate = function(d){
     try{
       const [transactions,movements]=await Promise.all([dbGetAll('transactions'),dbGetAll('stock_movements')]);
       if(!transactions.length&&!movements.length)throw Error('Belum ada transaksi untuk diterbitkan.');
-      const payload=summarize(transactions,movements,PSLLocalDate());
+      const payload=await summarize(transactions,movements,PSLLocalDate());
       if(status)status.textContent='Mengirim laporan privat...';
       const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+code},body:JSON.stringify(payload),cache:'no-store'});
       const body=await r.json().catch(()=>({error:'Respons server tidak valid'}));
@@ -4653,7 +4698,7 @@ let n=0;const timer=setInterval(()=>{if(typeof db!=='undefined'&&db&&document.ge
    if(state.status!=='APPROVED')throw Error('HP belum disetujui.');
    const [tx,moves]=await Promise.all([dbGetAll('transactions'),dbGetAll('stock_movements')]);
    if(!tx.length&&!moves.length)throw Error('Belum ada data laporan yang bisa dikirim.');
-   const payload=window.PSLBoss33.buildPayload(tx,moves,PSLLocalDate());
+   const payload=await window.PSLBoss33.buildPayload(tx,moves,PSLLocalDate());
    const raw=JSON.stringify(payload),time=String(Date.now());
    const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},owner.privateKey,new TextEncoder().encode(time+'\n'+raw));
    setInfo('Mengirim laporan privat ke website...');
