@@ -88,6 +88,35 @@ const html=String.raw`<!doctype html><html lang="id"><head><meta charset="utf-8"
  #card th:first-child,#card td:first-child{width:18%}
  #card th:not(:first-child),#card td:not(:first-child){width:27.33%}
 }
+
+/* PSL boss v47 — compact daily entries, accessible read-only detail dialog. */
+.daily-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.daily-day{appearance:none;display:block;text-align:left;border:1px solid #eadcde;background:#fff;width:100%;padding:12px 14px;border-radius:12px;color:#221c21;font:inherit;cursor:pointer}
+.daily-day:hover,.daily-day:focus-visible{border-color:#ad3854;outline:2px solid transparent;box-shadow:0 0 0 2px #efd4dd}
+.daily-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.daily-head strong{font-size:17px}
+.daily-head span{font-size:12px;font-weight:750;color:#89213d}
+.daily-summary{font-size:12px;color:#63585d;line-height:1.65;margin-top:5px}
+.day-overlay{position:fixed;inset:0;z-index:4000;background:#130c1080;display:flex;align-items:center;justify-content:center;padding:16px}
+.day-dialog{width:min(100%,660px);max-height:88dvh;overflow:auto;border-radius:19px;background:#fff;box-shadow:0 24px 80px #16091255;padding:16px}
+.day-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
+.day-dialog-head h2{margin:2px 0 0;color:#521628;font-size:19px}
+.day-close{border:1px solid #e7d7da;border-radius:50%;background:#fff;color:#612539;font-size:23px;width:38px;height:38px;flex:none;cursor:pointer}
+.day-section{border:1px solid #eee0e1;padding:11px;border-radius:12px;margin:12px 0}
+.day-section h3{margin:0 0 8px;font-size:14px;color:#76213c}
+.day-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid #f1e9e9;padding:7px 0;font-size:12px}
+.day-line:last-child{border-bottom:none}
+.day-line span{min-width:0;overflow-wrap:anywhere}
+.day-line strong{text-align:right;white-space:nowrap}
+.day-line .muted{color:#827376}
+.day-positive{color:#197646}
+.day-negative{color:#b11c3b}
+.day-table{display:table!important;width:100%;table-layout:fixed;white-space:normal;font-size:12px}
+.day-table th,.day-table td{padding:9px 5px;overflow-wrap:anywhere}
+.day-table th:first-child,.day-table td:first-child{width:40%}
+.day-table th:not(:first-child),.day-table td:not(:first-child){width:20%}
+.day-note{font-size:12px;line-height:1.5;color:#786a6b;margin:8px 0}
+@media(max-width:700px){.day-overlay{padding:9px}.day-dialog{max-height:91dvh;padding:13px}.day-table{font-size:11px}}
 </style></head><body><header><h1>PAPA SAUCE LAB</h1><p>Dashboard Laporan Operasional</p></header><main><div class="bar"><span id="updated" class="small">Menunggu data...</span></div>
 <div id="error" class="notice">Membuka laporan tersimpan...</div><div id="app" class="hidden">
 <div class="panel controls"><label>Bulan <select id="month"></select></label><label>Produk Kartu Stok <select id="product"></select></label><span class="small" id="scope"></span></div>
@@ -96,6 +125,7 @@ const html=String.raw`<!doctype html><html lang="id"><head><meta charset="utf-8"
 <div class="panel"><h2>Distribusi ke Outlet</h2><div id="outlets"></div></div>
 <div class="panel"><h2>Ringkasan Keuangan LAB</h2><div id="finance"></div></div>
 <div class="panel"><h2>Aktivitas Harian</h2><div id="daily"></div></div>
+<div id="dayOverlay" class="day-overlay hidden" role="presentation"><section id="dayDialog" class="day-dialog" role="dialog" aria-modal="true" aria-labelledby="dayTitle" tabindex="-1"><div class="day-dialog-head"><h2 id="dayTitle">Rincian Harian</h2><button id="dayClose" class="day-close" type="button" aria-label="Tutup rincian">×</button></div><div id="dayDetail"></div></section></div>
 </div><footer>Dashboard adalah salinan laporan dari Papa Sauce Lab. Bukan stok real-time; angka berubah setelah Owner mengirim pembaruan dari APK. Laporan negatif atau tidak direkonsiliasi harus diperiksa sebelum digunakan.</footer></main>
 <script>
 const el=id=>document.getElementById(id), fmt=n=>Number(n||0).toLocaleString('id-ID'), money=n=>'Rp '+fmt(n);
@@ -170,19 +200,127 @@ function outletMatrix(target,rows){
  }
  target.append(matrix);
 }
-let report=null;
+let report=null,dayPreviousFocus=null;
+function lineDay(container,label,value,extra){
+ const line=document.createElement('div');line.className='day-line';
+ const name=document.createElement('span');name.textContent=label;
+ const number=document.createElement('strong');number.textContent=value;
+ if(extra)number.className=extra;
+ line.append(name,number);container.append(line);return line;
+}
+function sectionDay(container,title){
+ const section=document.createElement('section');section.className='day-section';
+ const head=document.createElement('h3');head.textContent=title;section.append(head);
+ container.append(section);return section;
+}
+function closeDay(){
+ el('dayOverlay').classList.add('hidden');
+ document.body.style.overflow='';
+ dayPreviousFocus?.focus?.();dayPreviousFocus=null;
+}
+function openDay(day){
+ const mon=el('month').value,m=report?.months?.[mon];
+ const d=(m?.daily||[]).find(x=>String(x.day)===String(day));
+ if(!d)return;
+ dayPreviousFocus=document.activeElement;
+ const root=el('dayDetail');root.replaceChildren();
+ el('dayTitle').textContent='Rincian '+d.day+'-'+mon.slice(5,7)+'-'+mon.slice(0,4);
+ const summary=sectionDay(root,'Ringkasan Operasional');
+ lineDay(summary,'Produksi',fmt(d.production)+' pax','day-positive');
+ lineDay(summary,'Stok keluar',fmt(d.stockOut)+' pax','day-negative');
+ lineDay(summary,'Penjualan LAB',money(d.sales));
+ lineDay(summary,'Pengeluaran LAB',money(d.expenses),'day-negative');
+ const fund=sectionDay(root,'Dana Operasional / House Bank');
+ if(Number.isFinite(d.closingHB)&&Number.isFinite(d.openingHB)){
+  lineDay(fund,'Saldo HB awal',money(d.openingHB));
+  lineDay(fund,'Tambah Dana HB',money(d.hbAdd||0),'day-positive');
+  lineDay(fund,'Penjualan LAB (+)',money(d.sales),'day-positive');
+  lineDay(fund,'Pengeluaran LAB (−)',money(d.expenses),'day-negative');
+  lineDay(fund,'Sisa HB',money(d.closingHB),d.closingHB<0?'day-negative':'day-positive');
+ }else{
+  const note=document.createElement('p');note.className='day-note';note.textContent='Saldo HB harian belum tersedia pada snapshot ini. Owner perlu mengirim ulang laporan memakai APK v47.';fund.append(note);
+ }
+ const stock=sectionDay(root,'Stok Produk LAB pada Tanggal Ini');
+ const tb=document.createElement('table');tb.className='day-table';
+ const hd=tb.createTHead().insertRow();
+ ['Produk','Masuk','Keluar','Sisa'].forEach(x=>{const th=document.createElement('th');th.textContent=x;hd.append(th)});
+ const body=tb.createTBody();
+ for(const p of Object.values(m.products||{}).sort((a,b)=>stockOrder(a.product,b.product))){
+  const r=(p.rows||[]).find(x=>String(x.day)===String(d.day));
+  if(!r)continue;
+  const tr=body.insertRow();
+  [p.product,fmt(r.incoming||0),fmt(r.outgoing||0),fmt(r.remaining||0)].forEach(x=>cell(tr,x));
+ }
+ stock.append(tb);
+ if(Object.keys(d.expenseCategories||{}).length){
+  const costs=sectionDay(root,'Pengeluaran per Kategori');
+  Object.entries(d.expenseCategories).sort((a,b)=>b[1]-a[1]).forEach(([c,n])=>lineDay(costs,c,money(n)));
+ }
+ const detail=sectionDay(root,'Rincian Transaksi Hari Ini');
+ if(Array.isArray(d.details)&&d.details.length){
+  const labels={expense:'Pengeluaran',sales:'Penjualan LAB',hb_add:'Tambah Dana HB'};
+  for(const t of d.details){
+   const prefix=labels[t.type]||'Transaksi';
+   const addition=[t.category,t.channel,t.note].filter(Boolean).join(' · ');
+   lineDay(detail,prefix+(addition?' · '+addition:''),(t.type==='expense'?'−':'+')+money(t.amount),t.type==='expense'?'day-negative':'day-positive');
+  }
+  if(d.detailsTruncated){
+   const p=document.createElement('p');p.className='day-note';
+   p.textContent='Sebagian transaksi rinci tidak dimuat karena batas ukuran snapshot. Total harian tetap lengkap.';detail.append(p);
+  }
+ }else{
+  const p=document.createElement('p');p.className='day-note';
+  p.textContent=report?.appVersion>=47?'Tidak ada transaksi biaya, penjualan, atau tambah HB pada tanggal ini.':'Rincian per item tersedia setelah laporan dikirim menggunakan APK v47.';
+  detail.append(p);
+ }
+ const caption=document.createElement('p');caption.className='day-note';
+ caption.textContent='Data hanya baca, berdasarkan laporan terakhir yang dikirim Owner. Bukan pembacaan langsung dari APK.';root.append(caption);
+ el('dayOverlay').classList.remove('hidden');
+ document.body.style.overflow='hidden';
+ el('dayClose').focus();
+}
+function renderDaily(target,m,month){
+ target.replaceChildren();
+ const list=document.createElement('div');list.className='daily-list';
+ for(const d of m.daily||[]){
+  const btn=document.createElement('button');btn.type='button';btn.className='daily-day';
+  btn.setAttribute('aria-label','Lihat rincian tanggal '+d.day+' bulan '+month);
+  const title=document.createElement('div');title.className='daily-head';
+  const num=document.createElement('strong');num.textContent=d.day;
+  const more=document.createElement('span');more.textContent='Lihat rincian ›';title.append(num,more);
+  const preview=document.createElement('div');preview.className='daily-summary';
+  preview.textContent='Produksi '+fmt(d.production)+' · Keluar '+fmt(d.stockOut)+
+    ' · Sales '+money(d.sales)+' · Pengeluaran '+money(d.expenses)+
+    (Number.isFinite(d.closingHB)?' · Sisa HB '+money(d.closingHB):'');
+  btn.append(title,preview);btn.addEventListener('click',()=>openDay(d.day));
+  list.append(btn);
+ }
+ if(!list.children.length){const p=document.createElement('p');p.className='small';p.textContent='Belum ada data harian bulan ini.';list.append(p)}
+ target.append(list);
+}
 function render(){
  const month=el('month').value,p=el('product').value,m=report.months[month];if(!m)return;
  const st=Object.values(m.products||{}), negative=st.some(x=>x.negative||x.closing<0);
  el('audit').classList.toggle('hidden',!negative);if(negative)el('audit').textContent='PERLU AUDIT: terdapat saldo stok negatif atau catatan belum cocok. Jangan anggap saldo sebagai stok fisik terverifikasi.';
- const kpis=[['Produksi',m.production+' pax'],['Stock Out',m.stockOut+' pax'],['Sisa LAB',fmt(st.reduce((n,v)=>n+v.closing,0))+' pax'],['Penjualan LAB',money(m.sales)],['Pengeluaran LAB',money(m.expenses)],['Tambah Dana HB',money(m.hbAdd)],['Jumlah Distribusi',m.distributed+' pax'],['Status','Snapshot Laporan']];
+ const hasHB=Number.isFinite(m.closingHB);
+ const kpis=[['Produksi',m.production+' pax'],['Stock Out',m.stockOut+' pax'],['Sisa LAB',fmt(st.reduce((n,v)=>n+v.closing,0))+' pax'],['Penjualan LAB',money(m.sales)],['Pengeluaran LAB',money(m.expenses)],['Tambah Dana HB',money(m.hbAdd)],['Sisa HB',hasHB?money(m.closingHB):'Belum tersedia'],['Jumlah Distribusi',m.distributed+' pax'],['Status','Snapshot Laporan']];
  el('kpis').replaceChildren();for(const [title,value] of kpis){let a=document.createElement('div');a.className='metric';let t=document.createElement('span'),b=document.createElement('b');t.textContent=title;b.textContent=value;a.append(t,b);el('kpis').append(a)}
  table(el('stock'),['Produk','Awal','Masuk','Keluar','Sisa'],st.slice().sort((a,b)=>stockOrder(a.product,b.product)).map(x=>[x.product,fmt(x.opening),fmt(x.incoming),fmt(x.outgoing),fmt(x.closing)]));
  const c=m.products[p];table(el('card'),['Tgl.','Masuk','Keluar','Sisa'],(c?.rows||[]).map(x=>[x.day,x.incoming||'–',x.outgoing||'–',fmt(x.remaining)]));
  outletMatrix(el('outlets'),m.outlets||[]);
- table(el('finance'),['Komponen','Nominal'],[['Penjualan LAB',money(m.sales)],['Pengeluaran LAB',money(m.expenses)],['Tambah HB',money(m.hbAdd)],...Object.entries(m.categories||{}).map(([k,v])=>['Biaya: '+k,money(v)])]);
- table(el('daily'),['Tanggal','Produksi','Keluar','Sales LAB','Expenses'],(m.daily||[]).map(x=>[x.day,x.production,x.stockOut,money(x.sales),money(x.expenses)]));
+ table(el('finance'),['Komponen','Nominal'],[
+  ...(hasHB?[['Saldo HB awal',money(m.openingHB)]]:[]),
+  ['Penjualan LAB',money(m.sales)],['Pengeluaran LAB',money(m.expenses)],['Tambah HB',money(m.hbAdd)],
+  ...(hasHB?[['Sisa HB',money(m.closingHB)]]:[]),
+  ...Object.entries(m.categories||{}).map(([k,v])=>['Biaya: '+k,money(v)])
+ ]);
+ renderDaily(el('daily'),m,month);
+ el('dayOverlay').classList.add('hidden');document.body.style.overflow='';
 }
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('dayOverlay').classList.contains('hidden'))closeDay()});
+document.addEventListener('click',e=>{
+ if(e.target?.id==='dayClose'||e.target?.id==='dayOverlay')closeDay();
+});
 (async()=>{
  const key=new URLSearchParams(location.search).get('key')||'';
  if(!key){el('error').textContent='Akses privat diperlukan. Gunakan link laporan yang diberikan Owner.';return}
