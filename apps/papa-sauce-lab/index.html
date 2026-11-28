@@ -4335,7 +4335,7 @@ window.PSLLocalDate = function(d){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();
       const first=mon+'-01';
-      const daily=Array.from({length:last},(_,i)=>({day:pad(i+1),date:mon+'-'+pad(i+1),production:0,stockOut:0,sales:0,expenses:0,hbAdd:0,openingHB:0,closingHB:0,expenseCategories:{},details:[],detailsTruncated:false}));
+      const daily=Array.from({length:last},(_,i)=>({day:pad(i+1),date:mon+'-'+pad(i+1),production:0,stockOut:0,sales:0,expenses:0,hbAdd:0,openingHB:0,closingHB:0,expenseCategories:{},details:[],detailsTruncated:false,outletQty:{PSK:0,PSP:0,PSB:0},outletDetails:[]}));
       const byDay=Object.fromEntries(daily.map(x=>[x.date,x]));
       const monthTx=ts.filter(x=>x.date.startsWith(mon));
       const m={sales:0,expenses:0,hbAdd:0,production:0,stockOut:0,distributed:0,categories:{},products:{},outlets:[],daily,openingHB:openingAt(first),closingHB:null};
@@ -4384,6 +4384,11 @@ window.PSLLocalDate = function(d){
           const key=outlet+'|'+p;
           outletTotals[key]=(outletTotals[key]||0)+safeNum(move.qty);
           m.distributed+=safeNum(move.qty);
+          const dayInfo=byDay[move.date];
+          if(dayInfo){
+            dayInfo.outletQty[outlet]+=safeNum(move.qty);
+            dayInfo.outletDetails.push({outlet,product:p,qty:safeNum(move.qty)});
+          }
         }
       }
       m.outlets=Object.entries(outletTotals).map(([key,qty])=>({outlet:key.split('|')[0],product:key.split('|')[1],qty}));
