@@ -1617,7 +1617,7 @@ window.PSLLocalDate = function(d){
       const date=document.getElementById(type==='sales'?'salesDateV5':'expenseDateV5')?.value||operationalDateV5; if(!await ensureOpenV5(date))return;
       let amount,channel=null,category=null,note='';
       if(type==='sales'){amount=Number(salesAmount.value);channel=selectedChannel;note=salesNote.value;if(amount<=0)return alert('Masukkan jumlah yang valid');}
-      else {amount=Number(expenseAmount.value);category=expenseCategory.value;note=expenseNote.value;if(amount<=0)return alert('Masukkan jumlah yang valid');}
+      else {amount=Number(expenseAmount.value);category=expenseCategory.value;note=expenseNote.value;if(amount<=0)return alert('Masukkan jumlah yang valid');category=window.PSLExpenseReview48.check(note,category);if(!category)return;}
       await dbPut('transactions',{id:uidV5(),date,datetime:new Date().toISOString(),type,category,amount,channel,note,user:currentRole,status:'ACTIVE'});
       UI.closeModal(type); operationalDateV5=date;document.getElementById('operationalDateV5').value=date; await refreshV5(); alert('Berhasil disimpan');
     }catch(e){console.error(e);alert('Gagal menyimpan');}
@@ -2043,9 +2043,10 @@ window.PSLLocalDate = function(d){
   }
   async function saveExpense11(){
     const a=document.getElementById('fastExpenseAmount'),c=document.getElementById('fastExpenseCategory'),n=document.getElementById('fastExpenseNote');
-    const amount=Number(a?.value||0),category=c?.value||'operasional',note=(n?.value||'').trim(),date=date11();
+    const amount=Number(a?.value||0),note=(n?.value||'').trim(),date=date11();let category=c?.value||'operasional';
     if(!amount||amount<=0){toast11('Isi nominal pengeluaran');a?.focus();return;}
     if(await closed11(date)){toast11('Tanggal sudah CLOSED');return;}
+    category=window.PSLExpenseReview48.check(note,category);if(!category)return;
     try{await dbPut('transactions',{id:uid11(),date,datetime:new Date().toISOString(),type:'expense',category,amount,channel:null,note:note||category,user:currentRole,status:'ACTIVE'});a.value='';n.value='';await refresh11();if(navigator.vibrate)navigator.vibrate(20);toast11('Pengeluaran tersimpan');}catch(e){console.error(e);toast11('Gagal menyimpan');}
   }
   function upgrade11(){
@@ -2921,17 +2922,22 @@ window.PSLLocalDate = function(d){
   }
   const NEEDS_CATEGORY25='__PILIH_KATEGORI__';
   const LABELS25={'bahan baku':'Bahan Baku','operasional':'Operasional','packaging':'Packaging','transport':'Transport','kebersihan':'Kebersihan','peralatan':'Peralatan','lainnya':'Lainnya'};
-  function autoCat25(text){
-    // Unknown items must be assigned by Owner; never auto-book them as raw materials.
-    const t=String(text||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9. ]/g,' ').replace(/\s+/g,' ').trim();
-    if(/\b(parkir|bensin|solar|bbm|transport|ongkir|kurir|ojek|taksi|biaya kirim)\b/.test(t))return 'transport';
-    if(/\b(plastik|kresek|kemasan|packaging|bungkus|stiker|label|cup|styrofoam|kotak|box|paperbag|kantong plastik)\b/.test(t))return 'packaging';
-    if(/\b(sabun|pel|sapu|tisu|tissue|deterjen|kebersihan|pembersih|disinfektan|spons cuci)\b/.test(t))return 'kebersihan';
-    if(/\b(pisau|wajan|panci|blender|kompor|gunting|penggorengan|alat masak|talenan)\b/.test(t))return 'peralatan';
-    if(/\b(listrik|gas|lpg|elpiji|pulsa|wifi|internet|token|sewa|gaji|upah|servis|service|maintenance|administrasi|biaya admin|operasional|air galon)\b/.test(t))return 'operasional';
-    if(/\b(bawang|b\. merah|b\. putih|cabe|cabai|tomat|sereh|serai|bimoli|minyak goreng|masako|ajinomoto|kemiri|daun|kunyit|jahe|laos|lengkuas|kemangi|gula|garam|beras|telur|ayam|babi|ikan|tongkol|cumi|tepung|kecap|saus|saos|bumbu|asam|ketumbar|lada|merica|royco|penyedap|santan|mie|sayur|kacang|seledri|jeruk|kentang|wortel|terasi|kecambah|tahu|tempe|jamur|sawi|kol|sayuran|mentega|margarin)\b/.test(t))return 'bahan baku';
-    return NEEDS_CATEGORY25;
-  }
+  function classifier(text){
+ const t=String(text||'').toLowerCase().normalize('NFKD').replace(/\bo cr foto\b|\bocr foto\b/g,'').replace(/[^a-z0-9.\s]/g,' ').replace(/\s+/g,' ').trim();
+ const matched=[];
+ const rules=[
+ ['transport',/\b(parkir|bensin|solar|bbm|transport|ongkir|kurir|ojek|taksi|biaya kirim)\b/],
+ ['packaging',/\b(plastik|kresek|kemasan|packaging|stiker|label|cup|styrofoam|kotak|box|paperbag|kantong plastik)\b/],
+ ['kebersihan',/\b(sabun|pel|sapu|tisu|tissue|deterjen|kebersihan|pembersih|disinfektan|spons cuci)\b/],
+ ['peralatan',/\b(pisau|wajan|panci|blender|kompor|gunting|penggorengan|alat masak|talenan)\b/],
+ ['operasional',/\b(listrik|gas|lpg|elpiji|pulsa|wifi|internet|token|sewa|gaji|upah|servis|service|maintenance|administrasi|biaya admin|operasional|air galon|spidol|sunlight)\b/],
+ ['bahan baku',/\b(bawang|b\.?\s*merah|b\.?\s*putih|d\.?\s*bawang|d\.?\s*jeruk|d\.?\s*pandan|cabe|cabai|tomat|sere|sereh|serai|bimoli|minyak goreng|minyak|masako|micin|ajinomoto|kemiri|daun|pandan|kunyit|jahe|laos|lengkuas|kemangi|gula|garam|beras|telur|ayam|babi|ikan|tongkol|cumi|tepung|kecap|saus|saos|bumbu|asam|ketumbar|lada|merica|royco|penyedap|santan|mie|sayur|kacang|k\.?\s*merah|seledri|jeruk|kentang|wortel|terasi|kecambah|tahu|tempe|jamur|sawi|kol|sayuran|mentega|margarin|pala|cengkeh|kembang lawang|kayu manis)\b/]
+ ];
+ for(const [cat,rule] of rules)if(rule.test(t))matched.push(cat);
+ return matched.length===1?matched[0]:null;
+}
+  window.PSLExpenseClassify48=classifier;
+  function autoCat25(text){return classifier(text)||NEEDS_CATEGORY25;}
 
   function amount25(token){
     let s=String(token||'').trim().replace(/^\s*Rp\.?\s*/i,'').replace(/\s*(?:,-|\/-)\s*$/,'');
@@ -4329,8 +4335,7 @@ window.PSLLocalDate = function(d){
     for(const t of ts)monthsSet.add(t.date.slice(0,7));
     for(const m of ms)monthsSet.add(m.date.slice(0,7));
     const monthsList=Array.from(monthsSet).sort().reverse().slice(0,36).sort();
-    const result={schema:'psl-boss-v1',appVersion:47,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
-    const MAX_DETAIL_PER_MONTH=280;
+    const result={schema:'psl-boss-v1',appVersion:48,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
     for(const mon of monthsList){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();
@@ -4339,15 +4344,13 @@ window.PSLLocalDate = function(d){
       const byDay=Object.fromEntries(daily.map(x=>[x.date,x]));
       const monthTx=ts.filter(x=>x.date.startsWith(mon));
       const m={sales:0,expenses:0,hbAdd:0,production:0,stockOut:0,distributed:0,categories:{},products:{},outlets:[],daily,openingHB:openingAt(first),closingHB:null};
-      let countDetails=0;
       for(const t of monthTx){
         const n=safeNum(t.amount),d=byDay[t.date];if(!d)continue;
         if(t.type==='sales'){m.sales+=n;d.sales+=n}
         else if(t.type==='expense'){m.expenses+=n;d.expenses+=n;const cat=String(t.category||'Lainnya').slice(0,45);m.categories[cat]=(m.categories[cat]||0)+n;d.expenseCategories[cat]=(d.expenseCategories[cat]||0)+n}
         else if(t.type==='hb_add'){m.hbAdd+=n;d.hbAdd+=n}
         if(['sales','expense','hb_add'].includes(t.type)){
-          if(countDetails++<MAX_DETAIL_PER_MONTH)d.details.push({type:t.type,amount:n,category:String(t.category||'').slice(0,35),channel:String(t.channel||'').slice(0,25),note:String(t.note||'').slice(0,100)});
-          else d.detailsTruncated=true;
+          d.details.push({type:t.type,amount:n,category:String(t.category||''),channel:String(t.channel||''),note:String(t.note||'')});
         }
       }
       let running=m.openingHB;
@@ -4803,6 +4806,58 @@ let n=0;const timer=setInterval(()=>{if(typeof db!=='undefined'&&db&&document.ge
  window.addEventListener('pageshow',e=>{
    if(bootDone&&e.persisted)setTimeout(()=>hydrate('pageshow',false),180);
  });
+})();
+</script>
+
+<script id="PSL_V48_EXPENSE_REVIEW">
+(function(){
+ 'use strict';
+ const cats=['bahan baku','operasional','transport','packaging','kebersihan','peralatan','lainnya'];
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const rp=n=>'Rp '+Number(n||0).toLocaleString('id-ID');
+ const active=x=>x&&x.type==='expense'&&!['CORRECTED','VOID','CANCELLED'].includes(x.status);
+ let rows=[],busy=false;
+ function check(note,category){
+  const proposed=window.PSLExpenseClassify48(note);
+  if(proposed&&proposed!==category)return confirm('Kategori dipilih: '+category+'\nSaran: '+proposed+'\n\nGunakan kategori saran? Batal untuk memeriksa input.')?proposed:null;
+  if(!proposed&&!confirm('Keterangan belum dapat diklasifikasi dengan yakin (mungkin belanja gabungan).\nSimpan dengan kategori pilihan '+category+'?'))return null;
+  return category;
+ }
+ async function open(month){
+  if(currentRole!=='OWNER')return alert('Hanya OWNER dapat audit kategori.');
+  const body=document.getElementById('detailContent'),title=document.getElementById('detailTitle');if(!body||!title)return;
+  month=month||PSLLocalDate().slice(0,7);
+  if(!/^\d{4}-\d{2}$/.test(month))return;
+  rows=(await dbGetAll('transactions')).filter(x=>active(x)&&String(x.date).startsWith(month)).map(x=>({id:x.id,date:x.date,amount:x.amount,note:x.note,category:x.category,suggestion:window.PSLExpenseClassify48(x.note)})).sort((a,b)=>Number(!!b.suggestion&&b.suggestion!==b.category)-Number(!!a.suggestion&&a.suggestion!==a.category)||String(a.date).localeCompare(String(b.date)));
+  title.textContent='Audit Kategori Pengeluaran';
+  body.innerHTML='<p style="font-size:12px">Koreksi kategori saja. Nominal, tanggal, saldo HB dan stok tidak berubah. Keterangan gabungan tanpa harga per barang harus tetap ditinjau manual.</p><label>Bulan <input type="month" id="psl48-month" value="'+esc(month)+'" onchange="PSLExpenseReview48.open(this.value)"></label><p>'+rows.length+' transaksi · '+rp(rows.reduce((a,x)=>a+Number(x.amount||0),0))+'</p>'+rows.map((r,i)=>'<div style="border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0"><b>'+esc(r.date)+' · '+rp(r.amount)+'</b><div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">'+esc(r.note||'Tidak ada catatan')+'</div><div style="font-size:12px">Saat ini: '+esc(r.category||'–')+' · '+(r.suggestion?'Saran: '+esc(r.suggestion):'Perlu review manual')+'</div><select class="form-select" id="psl48-cat-'+i+'"><option value="">Pilih kategori koreksi</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select><button class="btn btn-secondary btn-sm" onclick="PSLExpenseReview48.save('+i+')">Simpan kategori</button></div>').join('');
+  UI.showModal('detail');
+ }
+ async function save(i){
+  if(busy||currentRole!=='OWNER')return;
+  const r=rows[i],category=document.getElementById('psl48-cat-'+i)?.value;
+  if(!r||!cats.includes(category))return alert('Pilih kategori.');
+  if(category===r.category)return alert('Kategori tidak berubah.');
+  if(!confirm('Ubah kategori '+r.date+' · '+rp(r.amount)+' dari '+(r.category||'–')+' menjadi '+category+'? Nominal tetap.'))return;
+  busy=true;
+  try{
+   const actual=await dbGet('transactions',r.id);
+   if(!active(actual)||actual.amount!==r.amount||actual.date!==r.date||actual.note!==r.note||actual.category!==r.category)throw Error('Transaksi berubah; buka audit ulang.');
+   const history=Array.isArray(actual.categoryAudit48)?actual.categoryAudit48:[];
+   await dbPut('transactions',{...actual,category,categoryAudit48:[...history,{from:actual.category||null,to:category,at:new Date().toISOString(),by:currentRole}]});
+   if(UI.updateDashboard)await UI.updateDashboard();
+   await open(r.date.slice(0,7));
+  }catch(e){alert('Koreksi gagal: '+(e.message||e))}finally{busy=false}
+ }
+ function mount(){
+  const tab=document.getElementById('tab-laporan');if(!tab||document.getElementById('psl48-audit'))return;
+  const box=document.createElement('div');box.id='psl48-audit';box.className='card';
+  box.innerHTML='<div class="card-title">Audit Kategori Pengeluaran</div><p style="font-size:12px">Periksa dan koreksi kategori lama tanpa mengubah uang atau stok.</p><button class="btn btn-secondary btn-block" onclick="PSLExpenseReview48.open()">AUDIT KATEGORI</button>';
+  tab.appendChild(box);
+ }
+ window.PSLExpenseReview48={check,open,save};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+ setTimeout(mount,1200);
 })();
 </script>
 </body>
