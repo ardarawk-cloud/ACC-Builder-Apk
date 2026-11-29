@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Papa Sauce Lab - Accounting</title>
+    <title>PLS</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         :root {
@@ -1947,7 +1947,7 @@ window.PSLLocalDate = function(d){
     el.innerHTML = tx.slice().sort((a,b)=>String(b.datetime).localeCompare(String(a.datetime))).slice(0,30).map(t=>{
       const label=t.type==='sales'?'💰 Sales':t.type==='expense'?'📝 Pengeluaran':t.type==='hb_initial'?'🏁 HB Awal':t.type==='hb_add'?'➕ Tambah HB':t.type;
       const edit = editable10(t) ? `<button class="btn btn-secondary btn-sm" style="padding:7px 9px;min-width:42px" onclick="UI.showCorrection('${esc10(t.id)}')">✏️ Edit</button>` : '';
-      return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${label}</div><div class="transaction-meta">Tanggal bisnis ${esc10(t.date)} · audit ${new Date(t.datetime).toLocaleString('id-ID')} · ${esc10(t.note||'')}</div>${t.correctedFrom?`<div class="correction-reason">Hasil koreksi · ${esc10(t.correctionReason||'')}</div>`:''}</div><div style="display:flex;align-items:center;gap:8px"><div class="transaction-amount ${t.type==='expense'?'negative':'positive'}">${rp10(t.amount)}</div>${edit}</div></div>`;
+      return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${label}</div><div class="transaction-meta">Tanggal bisnis ${esc10(t.date)} · audit ${new Date(t.datetime).toLocaleString('id-ID')} · ${esc10(window.PLS49DisplayNote(t.note))}</div>${t.correctedFrom?`<div class="correction-reason">Hasil koreksi · ${esc10(t.correctionReason||'')}</div>`:''}</div><div style="display:flex;align-items:center;gap:8px"><div class="transaction-amount ${t.type==='expense'?'negative':'positive'}">${rp10(t.amount)}</div>${edit}</div></div>`;
     }).join('');
   };
 
@@ -1959,7 +1959,7 @@ window.PSLLocalDate = function(d){
     el.innerHTML=f.length?f.sort((a,b)=>String(b.datetime).localeCompare(String(a.datetime))).slice(0,100).map(t=>{
       const label=t.type==='sales'?'💰 Sales':t.type==='expense'?'📝 Pengeluaran':t.type==='hb_initial'?'🏁 HB Awal':t.type==='hb_add'?'➕ Tambah HB':t.type;
       const edit=editable10(t)?`<button class="btn btn-secondary btn-sm" style="padding:7px 9px" onclick="UI.showCorrection('${esc10(t.id)}')">✏️ Edit</button>`:'';
-      return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${label}${t.status==='CORRECTED'?' <span class="badge badge-red">CORRECTED</span>':''}</div><div class="transaction-meta">Tanggal bisnis ${esc10(t.date)} · audit ${new Date(t.datetime).toLocaleString('id-ID')} · ${esc10(t.note||'')}</div>${t.correctionReason?`<div class="correction-reason">Koreksi: ${esc10(t.correctionReason)}</div>`:''}</div><div style="display:flex;align-items:center;gap:8px"><div class="transaction-amount">${rp10(t.amount)}</div>${edit}</div></div>`;
+      return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${label}${t.status==='CORRECTED'?' <span class="badge badge-red">CORRECTED</span>':''}</div><div class="transaction-meta">Tanggal bisnis ${esc10(t.date)} · audit ${new Date(t.datetime).toLocaleString('id-ID')} · ${esc10(window.PLS49DisplayNote(t.note))}</div>${t.correctionReason?`<div class="correction-reason">Koreksi: ${esc10(t.correctionReason)}</div>`:''}</div><div style="display:flex;align-items:center;gap:8px"><div class="transaction-amount">${rp10(t.amount)}</div>${edit}</div></div>`;
     }).join(''):'<div class="empty-state">Belum ada riwayat.</div>';
   };
 
@@ -2106,11 +2106,11 @@ window.PSLLocalDate = function(d){
       if(x.__kind==='stock'){
         const incoming=x.type==='restock';
         const badges=(x.isCorrection?' <span class="badge badge-orange">KOREKSI</span>':'')+(x.smartSale?' <span class="badge badge-blue">AUTO SALE</span>':'')+(x.status==='CORRECTED'?' <span class="badge badge-red">CORRECTED</span>':'');
-        return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${incoming?'📦 Restock':'📤 Stock Keluar'} · ${esc12(x.product)}${badges}</div><div class="transaction-meta">Tanggal bisnis ${esc12(x.date)} · audit ${x.datetime?new Date(x.datetime).toLocaleString('id-ID'):'-'} · ${esc12(x.note||'')}</div></div><div class="psl12-move-qty ${incoming?'in':'out'}">${incoming?'+':'-'}${Number(x.qty||0)}</div></div>`;
+        return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${incoming?'📦 Restock':'📤 Stock Keluar'} · ${esc12(x.product)}${badges}</div><div class="transaction-meta">Tanggal bisnis ${esc12(x.date)} · audit ${x.datetime?new Date(x.datetime).toLocaleString('id-ID'):'-'} · ${esc12(window.PLS49DisplayNote(x.note))}</div></div><div class="psl12-move-qty ${incoming?'in':'out'}">${incoming?'+':'-'}${Number(x.qty||0)}</div></div>`;
       }
       const label=x.type==='sales'?'💰 Sales':x.type==='expense'?'📝 Pengeluaran':x.type==='hb_initial'?'🏁 HB Awal':x.type==='hb_add'?'➕ Tambah HB':esc12(x.type||'Transaksi');
       const edit=editable12(x)?`<button class="btn btn-secondary btn-sm" style="padding:7px 9px" onclick="UI.showCorrection('${esc12(x.id)}')">✏️ Edit</button>`:'';
-      return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${label}${x.status==='CORRECTED'?' <span class="badge badge-red">CORRECTED</span>':''}</div><div class="transaction-meta">Tanggal bisnis ${esc12(x.date)} · audit ${x.datetime?new Date(x.datetime).toLocaleString('id-ID'):'-'} · ${esc12(x.note||'')}</div>${x.correctionReason?`<div class="correction-reason">Koreksi: ${esc12(x.correctionReason)}</div>`:''}</div><div style="display:flex;align-items:center;gap:8px"><div class="transaction-amount">${rp12(x.amount)}</div>${edit}</div></div>`;
+      return `<div class="transaction-item"><div class="transaction-info"><div class="transaction-type">${label}${x.status==='CORRECTED'?' <span class="badge badge-red">CORRECTED</span>':''}</div><div class="transaction-meta">Tanggal bisnis ${esc12(x.date)} · audit ${x.datetime?new Date(x.datetime).toLocaleString('id-ID'):'-'} · ${esc12(window.PLS49DisplayNote(x.note))}</div>${x.correctionReason?`<div class="correction-reason">Koreksi: ${esc12(x.correctionReason)}</div>`:''}</div><div style="display:flex;align-items:center;gap:8px"><div class="transaction-amount">${rp12(x.amount)}</div>${edit}</div></div>`;
     }).join('');
   };
 
@@ -2131,7 +2131,7 @@ window.PSLLocalDate = function(d){
     const sl=document.getElementById('stockLevels');
     if(sl)sl.innerHTML=`<div class="psl12-stock-summary"><div class="psl12-stock-kpi"><span>Total Stock</span><b>${total}</b></div><div class="psl12-stock-kpi"><span>Restock</span><b>+${inQty}</b></div><div class="psl12-stock-kpi"><span>Keluar</span><b>-${outQty}</b></div></div>`+(PRODUCTS||[]).map(p=>`<div class="stock-item"><div class="stock-name">${esc12(p)}</div><div class="stock-qty ${Number(levels[p]||0)<10?'low':'ok'}">${Number(levels[p]||0)}</div></div>`).join('');
     const sh=document.getElementById('stockHistory');
-    if(sh)sh.innerHTML=moves.length?moves.slice().sort((a,b)=>String(b.datetime||'').localeCompare(String(a.datetime||''))).map(x=>`<div class="transaction-item"><div><div class="transaction-type">${x.type==='restock'?'📦':'📤'} ${esc12(x.product)}${x.isCorrection?' <span class="badge badge-orange">KOREKSI</span>':''}${x.smartSale?' <span class="badge badge-blue">AUTO SALE</span>':''}</div><div class="transaction-meta">${esc12(x.date)} · ${x.datetime?new Date(x.datetime).toLocaleString('id-ID'):'-'} · ${esc12(x.note||'')}</div></div><div class="psl12-move-qty ${x.type==='restock'?'in':'out'}">${x.type==='restock'?'+':'-'}${Number(x.qty||0)}</div></div>`).join(''):'<div class="empty-state">Belum ada pergerakan stock tanggal ini.</div>';
+    if(sh)sh.innerHTML=moves.length?moves.slice().sort((a,b)=>String(b.datetime||'').localeCompare(String(a.datetime||''))).map(x=>`<div class="transaction-item"><div><div class="transaction-type">${x.type==='restock'?'📦':'📤'} ${esc12(x.product)}${x.isCorrection?' <span class="badge badge-orange">KOREKSI</span>':''}${x.smartSale?' <span class="badge badge-blue">AUTO SALE</span>':''}</div><div class="transaction-meta">${esc12(x.date)} · ${x.datetime?new Date(x.datetime).toLocaleString('id-ID'):'-'} · ${esc12(window.PLS49DisplayNote(x.note))}</div></div><div class="psl12-move-qty ${x.type==='restock'?'in':'out'}">${x.type==='restock'?'+':'-'}${Number(x.qty||0)}</div></div>`).join(''):'<div class="empty-state">Belum ada pergerakan stock tanggal ini.</div>';
   };
 
   const oldDrill12=UI.drillDown?.bind(UI);
@@ -3026,7 +3026,7 @@ window.PSLLocalDate = function(d){
       '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span>'+LABELS25[c]+'</span><b>'+rupiah25(summary.categories[c])+'</b></div>'
     ).join('');
     return '<div style="border:1px solid #e6d8d8;background:#fff9f9;border-radius:12px;padding:11px;margin:10px 0">'+
-      '<b style="display:block;margin-bottom:5px">Pembagian Biaya per Kategori</b>'+
+      '<b style="display:block;margin-bottom:5px">Ringkasan Kategori</b>'+
       (list||'<p class="psl25-ocr-info">Belum ada item yang siap disimpan.</p>')+
       (summary.bad.length?'<p style="font-size:12px;color:#a02030;margin-top:8px">⚠ '+summary.bad.length+' baris belum lengkap atau belum dipilih kategorinya.</p>':'')+
       '</div>';
@@ -3034,7 +3034,7 @@ window.PSLLocalDate = function(d){
   function render25(){
     const title=document.getElementById('detailTitle'),body=document.getElementById('detailContent');
     if(!title||!body)return;
-    title.textContent='Review Foto Belanja';
+    title.textContent='Periksa Belanja';
     const rows=O25.rows.map(function(r,i){
       return '<div class="psl25-ocr-row">'+
         '<div class="psl25-ocr-top">'+
@@ -3051,18 +3051,18 @@ window.PSLLocalDate = function(d){
     const totalWarn=O25.declaredTotal!==null&&Math.abs(O25.declaredTotal-total25())>0?
       '<div class="psl25-ocr-info" style="color:#9b2739"><b>Perhatian:</b> Total nota terbaca '+rupiah25(O25.declaredTotal)+', sedangkan baris dipilih '+rupiah25(total25())+'. Cocokkan dengan nota sebelum menyimpan.</div>':'';
     body.innerHTML=
-      '<div class="psl25-ocr-info"><b>Periksa foto sebelum simpan.</b> Angka boleh tanpa Rp, misalnya 32.000 atau 32000. Catatan dari nota tangan tidak selalu terbaca sempurna. Tanggal pengeluaran: <b>'+esc25(opDate25())+'</b>.</div>'+
+      '<div class="psl25-ocr-info">Tanggal: <b>'+esc25(opDate25())+'</b>.</div>'+
       (O25.imageUrl?'<img src="'+O25.imageUrl+'" alt="Foto nota terpilih" style="width:100%;max-height:180px;object-fit:contain;border:1px solid #eee;border-radius:9px;margin-bottom:9px">':'')+
       help+
       '<div id="psl25OcrPreview">'+(rows||'<p class="psl25-ocr-info">Belum ada pasangan barang dan harga yang pasti. Tambahkan baris atau koreksi hasil bacaan di bawah.</p>')+'</div>'+
-      '<button class="btn btn-secondary btn-block" style="margin-top:10px" onclick="PSLOCR25.addRow()">+ Tambah Barang Manual</button>'+
+      '<button class="btn btn-secondary btn-block" style="margin-top:10px" onclick="PSLOCR25.addRow()">+ Tambah Barang</button>'+
       '<div id="psl25-category-summary">'+breakdownHtml25()+'</div>'+
-      '<div class="psl25-ocr-total"><span>Total yang dipilih</span><b id="psl25OcrTotal">'+rupiah25(total25())+'</b></div>'+
+      '<div class="psl25-ocr-total"><span>Total Pengeluaran</span><b id="psl25OcrTotal">'+rupiah25(total25())+'</b></div>'+
       '<div id="psl25-compare">'+totalWarn+'</div>'+
-      '<label class="psl25-ocr-info" style="display:block"><input type="checkbox" id="psl25-reviewed" onchange="PSLOCR25.setReviewed(this.checked)"> Saya sudah cocokkan nama barang, jumlah, dan total dengan foto nota.</label>'+
-      '<button class="btn btn-primary btn-block" onclick="PSLOCR25.save()">Simpan Pengeluaran yang Dipilih</button>'+
-      '<details style="margin:12px 0"><summary style="font-size:12px">Perbaiki hasil tulisan OCR / nota tanpa format Rp</summary>'+
-      '<p class="psl25-ocr-info" style="margin-top:8px">Bisa ditulis satu baris: Merah 32000, Putih 35000, atau Bimoli 48.600. Jika angka dan nama terpisah, edit teks lalu tekan Proses.</p>'+
+      '<label class="psl25-ocr-info" style="display:block"><input type="checkbox" id="psl25-reviewed" onchange="PSLOCR25.setReviewed(this.checked)"> Sudah sesuai dengan nota.</label>'+
+      '<button class="btn btn-primary btn-block" onclick="PSLOCR25.save()">Simpan Pengeluaran</button>'+
+      '<details style="margin:12px 0"><summary style="font-size:12px">Opsi koreksi teks</summary>'+
+      '<p class="psl25-ocr-info" style="margin-top:8px">Satu barang dan nominal per baris.</p>'+
       '<textarea id="psl25-raw-text" rows="8" style="width:100%;box-sizing:border-box;padding:9px;font-size:13px">'+esc25(O25.rawText)+'</textarea>'+
       '<button class="btn btn-secondary btn-block" onclick="PSLOCR25.reprocess()">Proses Teks yang Diperbaiki</button></details>'+
       '<button class="btn btn-secondary btn-block" style="margin-top:8px" onclick="PSLOCR25.retryRotation()">Baca Ulang Foto Diputar 90°</button>'+
@@ -4335,7 +4335,7 @@ window.PSLLocalDate = function(d){
     for(const t of ts)monthsSet.add(t.date.slice(0,7));
     for(const m of ms)monthsSet.add(m.date.slice(0,7));
     const monthsList=Array.from(monthsSet).sort().reverse().slice(0,36).sort();
-    const result={schema:'psl-boss-v1',appVersion:48,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
+    const result={schema:'psl-boss-v1',appVersion:49,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
     for(const mon of monthsList){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();
@@ -4809,6 +4809,24 @@ let n=0;const timer=setInterval(()=>{if(typeof db!=='undefined'&&db&&document.ge
 })();
 </script>
 
+
+<style id="PLS_V49_CLEAN">
+.pls49-muted{font-size:12px;line-height:1.45;color:#737780;margin:5px 0 12px}
+.pls49-audit-row{background:#fff;border:1px solid #e6e4e2;border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:7px;overflow-wrap:anywhere}
+.pls49-audit-row .form-select{margin:0;min-height:40px}
+.pls49-audit-row .btn{justify-self:end;padding:8px 14px}
+#psl48-audit{border:1px solid #e6e4e2;border-radius:14px}
+#psl25OcrPreview{gap:6px}
+.psl25-ocr-row{background:#fff;border-color:#e6e4e2;padding:8px;border-radius:10px}
+.psl25-ocr-top{grid-template-columns:22px minmax(0,1fr) minmax(85px,108px);gap:6px}
+.psl25-ocr-note,.psl25-ocr-amount,.psl25-ocr-cat{font-size:13px;border-color:#e0dedb}
+.psl25-ocr-total{background:#f5f4f2;color:#241a1e;border:1px solid #e6e4e2}
+.transaction-meta{overflow-wrap:anywhere;white-space:pre-wrap}
+</style>
+<script id="PLS_V49_DISPLAY">
+window.PLS49DisplayNote=function(value){return String(value??'').replace(/\s*[·•]\s*OCR Foto\s*$/i,'').trim()};
+</script>
+
 <script id="PSL_V48_EXPENSE_REVIEW">
 (function(){
  'use strict';
@@ -4830,7 +4848,7 @@ let n=0;const timer=setInterval(()=>{if(typeof db!=='undefined'&&db&&document.ge
   if(!/^\d{4}-\d{2}$/.test(month))return;
   rows=(await dbGetAll('transactions')).filter(x=>active(x)&&String(x.date).startsWith(month)).map(x=>({id:x.id,date:x.date,amount:x.amount,note:x.note,category:x.category,suggestion:window.PSLExpenseClassify48(x.note)})).sort((a,b)=>Number(!!b.suggestion&&b.suggestion!==b.category)-Number(!!a.suggestion&&a.suggestion!==a.category)||String(a.date).localeCompare(String(b.date)));
   title.textContent='Audit Kategori Pengeluaran';
-  body.innerHTML='<p style="font-size:12px">Koreksi kategori saja. Nominal, tanggal, saldo HB dan stok tidak berubah. Keterangan gabungan tanpa harga per barang harus tetap ditinjau manual.</p><label>Bulan <input type="month" id="psl48-month" value="'+esc(month)+'" onchange="PSLExpenseReview48.open(this.value)"></label><p>'+rows.length+' transaksi · '+rp(rows.reduce((a,x)=>a+Number(x.amount||0),0))+'</p>'+rows.map((r,i)=>'<div style="border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0"><b>'+esc(r.date)+' · '+rp(r.amount)+'</b><div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">'+esc(r.note||'Tidak ada catatan')+'</div><div style="font-size:12px">Saat ini: '+esc(r.category||'–')+' · '+(r.suggestion?'Saran: '+esc(r.suggestion):'Perlu review manual')+'</div><select class="form-select" id="psl48-cat-'+i+'"><option value="">Pilih kategori koreksi</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select><button class="btn btn-secondary btn-sm" onclick="PSLExpenseReview48.save('+i+')">Simpan kategori</button></div>').join('');
+  body.innerHTML='<p class="pls49-muted">Koreksi kategori tanpa mengubah nominal.</p><label>Bulan <input type="month" id="psl48-month" value="'+esc(month)+'" onchange="PSLExpenseReview48.open(this.value)"></label><p>'+rows.length+' transaksi · '+rp(rows.reduce((a,x)=>a+Number(x.amount||0),0))+'</p>'+rows.map((r,i)=>'<div class="pls49-audit-row"><b>'+esc(r.date)+' · '+rp(r.amount)+'</b><div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">'+esc(window.PLS49DisplayNote(r.note)||'Tanpa keterangan')+'</div><div class="pls49-muted">Kategori: '+esc(r.category||'–')+' · '+(r.suggestion?'Saran: '+esc(r.suggestion):'Perlu review manual')+'</div><select class="form-select" id="psl48-cat-'+i+'"><option value="">Pilih kategori koreksi</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select><button class="btn btn-secondary btn-sm" onclick="PSLExpenseReview48.save('+i+')">Simpan kategori</button></div>').join('');
   UI.showModal('detail');
  }
  async function save(i){
@@ -4852,7 +4870,7 @@ let n=0;const timer=setInterval(()=>{if(typeof db!=='undefined'&&db&&document.ge
  function mount(){
   const tab=document.getElementById('tab-laporan');if(!tab||document.getElementById('psl48-audit'))return;
   const box=document.createElement('div');box.id='psl48-audit';box.className='card';
-  box.innerHTML='<div class="card-title">Audit Kategori Pengeluaran</div><p style="font-size:12px">Periksa dan koreksi kategori lama tanpa mengubah uang atau stok.</p><button class="btn btn-secondary btn-block" onclick="PSLExpenseReview48.open()">AUDIT KATEGORI</button>';
+  box.innerHTML='<div class="card-title">Audit Kategori Pengeluaran</div><p class="pls49-muted">Periksa dan rapikan kategori belanja.</p><button class="btn btn-secondary btn-block" onclick="PSLExpenseReview48.open()">AUDIT KATEGORI</button>';
   tab.appendChild(box);
  }
  window.PSLExpenseReview48={check,open,save};

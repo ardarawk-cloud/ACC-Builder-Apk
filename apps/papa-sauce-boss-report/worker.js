@@ -89,6 +89,8 @@ const html=String.raw`<!doctype html><html lang="id"><head><meta charset="utf-8"
  #card th:not(:first-child),#card td:not(:first-child){width:27.33%}
 }
 
+/* Clean daily expense presentation */
+.pls49-category{display:block;color:#786a6b;font-size:11px;text-transform:capitalize;margin-top:3px}.day-line>span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}.day-line>strong{flex-shrink:0}
 /* PSL boss v47 — compact daily entries, accessible read-only detail dialog. */
 .daily-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .daily-day{appearance:none;display:block;text-align:left;border:1px solid #eadcde;background:#fff;width:100%;padding:12px 14px;border-radius:12px;color:#221c21;font:inherit;cursor:pointer}
@@ -238,7 +240,7 @@ function openDay(day){
   lineDay(fund,'Pengeluaran LAB (−)',money(d.expenses),'day-negative');
   lineDay(fund,'Sisa HB',money(d.closingHB),d.closingHB<0?'day-negative':'day-positive');
  }else{
-  const note=document.createElement('p');note.className='day-note';note.textContent='Saldo HB harian belum tersedia pada snapshot ini. Owner perlu mengirim ulang laporan memakai APK v47.';fund.append(note);
+  const note=document.createElement('p');note.className='day-note';note.textContent='Saldo HB harian belum tersedia. Sinkronisasi ulang diperlukan.';fund.append(note);
  }
  const stock=sectionDay(root,'Stok Produk LAB pada Tanggal Ini');
  const tb=document.createElement('table');tb.className='day-table';
@@ -277,8 +279,10 @@ function openDay(day){
   const labels={expense:'Pengeluaran',sales:'Penjualan LAB',hb_add:'Tambah Dana HB'};
   for(const t of d.details){
    const prefix=labels[t.type]||'Transaksi';
-   const addition=[t.category,t.channel,t.note].filter(Boolean).join(' · ');
-   lineDay(detail,prefix+(addition?' · '+addition:''),(t.type==='expense'?'−':'+')+money(t.amount),t.type==='expense'?'day-negative':'day-positive');
+   const clean=String(t.note||'').replace(/\s*[·•]\s*OCR Foto\s*$/i,'').trim();
+   const label=t.type==='expense'?(clean||'Pengeluaran'):[prefix,clean,t.channel].filter(Boolean).join(' · ');
+   const item=lineDay(detail,label,(t.type==='expense'?'−':'+')+money(t.amount),t.type==='expense'?'day-negative':'day-positive');
+   if(t.type==='expense'&&t.category){const cat=document.createElement('small');cat.className='pls49-category';cat.textContent=t.category;item.firstChild.append(cat);}
   }
   if(d.detailsTruncated){
    const p=document.createElement('p');p.className='day-note';
@@ -286,11 +290,11 @@ function openDay(day){
   }
  }else{
   const p=document.createElement('p');p.className='day-note';
-  p.textContent=report?.appVersion>=47?'Tidak ada transaksi biaya, penjualan, atau tambah HB pada tanggal ini.':'Rincian per item tersedia setelah laporan dikirim menggunakan APK v47.';
+  p.textContent=report?.appVersion>=47?'Tidak ada transaksi biaya, penjualan, atau tambah HB pada tanggal ini.':'Sinkronisasi ulang untuk melihat rincian.';
   detail.append(p);
  }
  const caption=document.createElement('p');caption.className='day-note';
- caption.textContent='Data hanya baca, berdasarkan laporan terakhir yang dikirim Owner. Bukan pembacaan langsung dari APK.';root.append(caption);
+ caption.textContent='Sumber: sinkronisasi terakhir Owner.';root.append(caption);
  el('dayOverlay').classList.remove('hidden');
  document.body.style.overflow='hidden';
  el('dayClose').focus();
