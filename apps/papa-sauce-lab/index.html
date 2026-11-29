@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>PLS</title>
+    <title>PSL</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         :root {
@@ -4335,7 +4335,7 @@ window.PSLLocalDate = function(d){
     for(const t of ts)monthsSet.add(t.date.slice(0,7));
     for(const m of ms)monthsSet.add(m.date.slice(0,7));
     const monthsList=Array.from(monthsSet).sort().reverse().slice(0,36).sort();
-    const result={schema:'psl-boss-v1',appVersion:49,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
+    const result={schema:'psl-boss-v1',appVersion:50,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
     for(const mon of monthsList){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();

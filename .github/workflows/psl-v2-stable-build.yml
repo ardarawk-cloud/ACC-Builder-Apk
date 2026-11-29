@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           PROJECT="papa-sauce-lab"
-          APP_NAME="PLS"
+          APP_NAME="PSL"
           APP_ID="$(python3 -c "import json;print(json.load(open('apps/papa-sauce-lab/release-lock.json'))['canonical_package_id'])")"
           VERSION="$(python3 -c "import json;print(int(json.load(open('apps/papa-sauce-lab/project.json'))['version']))")"
           BUILD_DIR="$RUNNER_TEMP/psl-v2-mobile"
