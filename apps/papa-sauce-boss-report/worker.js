@@ -98,7 +98,13 @@ const html=String.raw`<!doctype html><html lang="id"><head><meta charset="utf-8"
 .daily-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .daily-head strong{font-size:17px}
 .daily-head span{font-size:12px;font-weight:750;color:#89213d}
-.daily-summary{font-size:12px;color:#63585d;line-height:1.65;margin-top:5px}
+.daily-summary{display:grid;gap:5px;font-size:12px;color:#63585d;line-height:1.45;margin-top:8px;font-variant-numeric:tabular-nums}
+.daily-summary .daily-stock{display:flex;gap:14px;flex-wrap:wrap}
+.daily-summary .daily-money{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.daily-summary .daily-money strong{font-size:13px;font-weight:650;white-space:nowrap;text-align:right;color:#33252b}
+.daily-summary .daily-expense strong{color:#a21c3d}
+.daily-summary .daily-balance{border-top:1px solid #eee5e7;padding-top:6px;margin-top:1px}
+.daily-summary .daily-balance strong{color:#197646}.daily-summary .daily-balance.is-negative strong{color:#b11c3b}
 .day-overlay{position:fixed;inset:0;z-index:4000;background:#130c1080;display:flex;align-items:center;justify-content:center;padding:16px}
 .day-dialog{width:min(100%,660px);max-height:88dvh;overflow:auto;border-radius:19px;background:#fff;box-shadow:0 24px 80px #16091255;padding:16px}
 .day-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
@@ -309,9 +315,20 @@ function renderDaily(target,m,month){
   const num=document.createElement('strong');num.textContent=d.day;
   const more=document.createElement('span');more.textContent='Lihat rincian ›';title.append(num,more);
   const preview=document.createElement('div');preview.className='daily-summary';
-  preview.textContent='Produksi '+fmt(d.production)+' · Keluar '+fmt(d.stockOut)+
-    ' · Sales '+money(d.sales)+' · Pengeluaran '+money(d.expenses)+
-    (Number.isFinite(d.closingHB)?' · Sisa HB '+money(d.closingHB):'');
+  const stock=document.createElement('div');stock.className='daily-stock';
+  for(const [label,value] of [['Produksi',d.production],['Keluar',d.stockOut]]){
+   const item=document.createElement('span');item.textContent=label+' '+fmt(value);stock.append(item);
+  }
+  preview.append(stock);
+  function moneyRow(label,value,extra){
+   const row=document.createElement('div');row.className='daily-money '+(extra||'');
+   const name=document.createElement('span');name.textContent=label;
+   const amount=document.createElement('strong');amount.textContent=money(value);
+   row.append(name,amount);preview.append(row);
+  }
+  moneyRow('Sales',d.sales);
+  moneyRow('Pengeluaran',d.expenses,'daily-expense');
+  if(Number.isFinite(d.closingHB))moneyRow('Sisa HB',d.closingHB,'daily-balance'+(d.closingHB<0?' is-negative':''));
   btn.append(title,preview);btn.addEventListener('click',()=>openDay(d.day));
   list.append(btn);
  }
