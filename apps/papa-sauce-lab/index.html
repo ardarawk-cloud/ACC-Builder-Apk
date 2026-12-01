@@ -4335,7 +4335,7 @@ window.PSLLocalDate = function(d){
     for(const t of ts)monthsSet.add(t.date.slice(0,7));
     for(const m of ms)monthsSet.add(m.date.slice(0,7));
     const monthsList=Array.from(monthsSet).sort().reverse().slice(0,36).sort();
-    const result={schema:'psl-boss-v1',appVersion:50,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
+    const result={schema:'psl-boss-v1',appVersion:51,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
     for(const mon of monthsList){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();
@@ -4458,8 +4458,8 @@ window.PSLLocalDate = function(d){
       if(view){localStorage.setItem(VIEW_KEY,view);link=shareUrl()}
     }
     if(!link)return alert('Kode akses link bos belum tersedia.');
-    const txt='PAPA SAUCE LAB — Dashboard Laporan Bos (hanya baca)\n'+link+'\nData diperbarui setelah Owner melakukan sinkronisasi.';
-    if(navigator.share){try{await navigator.share({title:'Laporan Papa Sauce Lab',text:txt});return}catch(e){if(e.name==='AbortError')return}}
+    const txt='Papa Sauce Lab\n'+link;
+    if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e.name==='AbortError')return}}
     if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(txt);alert('Link laporan bos disalin.');return}catch(e){}}
     prompt('Salin link laporan bos:',link);
   }
