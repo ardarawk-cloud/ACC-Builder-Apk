@@ -1,0 +1,6 @@
+{
+  "project": "papa-sauce-lab",
+  "version": 52,
+  "request": "remove redundant quick expense panel",
+  "preserve_data": true
+}
