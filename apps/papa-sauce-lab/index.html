@@ -262,13 +262,13 @@ bottom-nav{background:rgba(255,253,250,.96)!important;border-top:1px solid #e9e3
 
 
 <style id="PSL_V16_OUTLET_STOCKOUT_STYLE">
-.psl16-outlet-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.psl16-outlet-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 .psl16-outlet-kpi{border:1px solid #e8deda;border-radius:13px;padding:10px;background:linear-gradient(180deg,#fffdf9,#fff);text-align:center}
 .psl16-outlet-kpi span{display:block;font-size:9px;font-weight:900;letter-spacing:.6px;color:#8b6b53;margin-bottom:4px}
 .psl16-outlet-kpi b{font-size:20px;color:#7b1730}
 .psl16-outlet-box{margin:12px 0;padding:13px;border:1px solid #e8deda;border-radius:15px;background:#fff}
 .psl16-outlet-title{font-size:11px;font-weight:900;letter-spacing:.65px;text-transform:uppercase;color:#7b1730;margin-bottom:8px}
-.psl16-outlet-table{display:grid;grid-template-columns:minmax(0,1fr) 46px 46px 46px;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid #f0eaea;font-size:11px}
+.psl16-outlet-table{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px 34px 60px;gap:4px;align-items:center;padding:7px 0;border-bottom:1px solid #f0eaea;font-size:11px}
 .psl16-outlet-table:last-child{border-bottom:0}.psl16-outlet-table b{text-align:right}.psl16-muted{color:#8a8a8a;font-size:10px}
 </style>
 
@@ -2296,7 +2296,7 @@ window.PSLLocalDate = function(d){
 
 <script id="PSL_V16_OUTLET_STOCKOUT">
 (() => {
-  const OUTLETS16=['PSK','PSP','PSBK'];
+  const OUTLETS16=['PSK','PSP','PSBK','CATERING'];
   const esc16=v=>String(v??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));
   const opDate16=()=>document.getElementById('operationalDateV5')?.value||PSLLocalDate();
   const uid16=()=>`so-${Date.now()}-${Math.random().toString(36).slice(2,9)}`;
@@ -2307,7 +2307,7 @@ window.PSLLocalDate = function(d){
     const reason=document.getElementById('stockoutReason');
     const group=reason?.closest('.form-group');
     if(!group)return false;
-    group.insertAdjacentHTML('beforebegin',`<div class="form-group" id="stockoutOutletGroup16"><label class="form-label">Outlet Tujuan</label><select class="form-select" id="stockoutOutlet16"><option value="">Pilih outlet</option><option value="PSK">PSK</option><option value="PSP">PSP</option><option value="PSBK">PSBK</option></select><div class="psl16-muted" style="margin-top:5px">Wajib dipilih untuk Stock Keluar manual agar distribusi outlet bisa dimonitor.</div></div>`);
+    group.insertAdjacentHTML('beforebegin',`<div class="form-group" id="stockoutOutletGroup16"><label class="form-label">Outlet Tujuan</label><select class="form-select" id="stockoutOutlet16"><option value="">Pilih outlet</option><option value="PSK">PSK</option><option value="PSP">PSP</option><option value="PSBK">PSBK</option><option value="CATERING">CATERING</option></select><div class="psl16-muted" style="margin-top:5px">Wajib dipilih untuk Stock Keluar manual agar distribusi outlet bisa dimonitor.</div></div>`);
     return true;
   }
 
@@ -2329,7 +2329,7 @@ window.PSLLocalDate = function(d){
     const qty=Number(document.getElementById('stockoutQty')?.value||0);
     const reason=(document.getElementById('stockoutReason')?.value||'').trim();
     const outlet=document.getElementById('stockoutOutlet16')?.value||'';
-    if(!outlet||!OUTLETS16.includes(outlet))return alert('Pilih outlet tujuan: PSK, PSP, atau PSBK');
+    if(!outlet||!OUTLETS16.includes(outlet))return alert('Pilih outlet tujuan: PSK, PSP, PSBK, atau CATERING');
     if(qty<=0)return alert('Isi jumlah Stock Keluar');
     if(!reason)return alert('Isi alasan / catatan');
     const isClosed=await closed16(date);
@@ -2353,23 +2353,23 @@ window.PSLLocalDate = function(d){
   async function summary16(start,end){
     const all=await dbGetAll('stock_movements');
     const moves=(all||[]).filter(x=>x&&x.type==='stockout'&&!['CORRECTED','CANCELLED','VOID'].includes(x.status)&&x.date>=start&&x.date<=end);
-    const outlets={PSK:0,PSP:0,PSBK:0,OTHER:0};
+    const outlets={PSK:0,PSP:0,PSBK:0,CATERING:0,OTHER:0};
     const per={};
     for(const x of moves){
       const rawOutlet=x.destinationOutlet||x.outlet||'';
       const normalized=rawOutlet==='PSB'?'PSBK':rawOutlet;
       const o=OUTLETS16.includes(normalized)?normalized:'OTHER',q=Number(x.qty||0),p=x.product||'Tanpa Produk';
       outlets[o]+=q;
-      if(!per[p])per[p]={PSK:0,PSP:0,PSBK:0,OTHER:0};
+      if(!per[p])per[p]={PSK:0,PSP:0,PSBK:0,CATERING:0,OTHER:0};
       per[p][o]+=q;
     }
     return {outlets,per,total:moves.reduce((a,x)=>a+Number(x.qty||0),0)};
   }
 
   function outletBox16(m,title='Distribusi Stock Out per Outlet'){
-    const rows=Object.entries(m.per).filter(([,v])=>v.PSK||v.PSP||v.PSBK).sort((a,b)=>{const ia=PRODUCTS.indexOf(a[0]),ib=PRODUCTS.indexOf(b[0]);return (ia<0?999:ia)-(ib<0?999:ib)||a[0].localeCompare(b[0])}).map(([p,v])=>`<div class="psl16-outlet-table"><span>${esc16(p)}</span><b>${v.PSK}</b><b>${v.PSP}</b><b>${v.PSBK}</b></div>`).join('')||'<div class="empty-state" style="padding:18px">Belum ada distribusi ke outlet pada periode ini.</div>';
+    const rows=Object.entries(m.per).filter(([,v])=>v.PSK||v.PSP||v.PSBK||v.CATERING).sort((a,b)=>{const ia=PRODUCTS.indexOf(a[0]),ib=PRODUCTS.indexOf(b[0]);return (ia<0?999:ia)-(ib<0?999:ib)||a[0].localeCompare(b[0])}).map(([p,v])=>`<div class="psl16-outlet-table"><span>${esc16(p)}</span><b>${v.PSK}</b><b>${v.PSP}</b><b>${v.PSBK}</b><b>${v.CATERING}</b></div>`).join('')||'<div class="empty-state" style="padding:18px">Belum ada distribusi ke outlet pada periode ini.</div>';
     const other=m.outlets.OTHER?`<div class="report-row"><span>Non-outlet / data lama</span><b>${m.outlets.OTHER}</b></div>`:'';
-    return `<div class="psl16-outlet-box"><div class="psl16-outlet-title">${esc16(title)}</div><p style="font-size:11px;line-height:1.5;color:#72666a;margin:4px 0 12px">Jumlah stok yang dikirim LAB pada periode terpilih, bukan stok atau penjualan milik outlet. Akumulasi tidak dibawa ke bulan berikutnya.</p><div class="psl16-outlet-grid"><div class="psl16-outlet-kpi"><span>PSK</span><b>${m.outlets.PSK}</b></div><div class="psl16-outlet-kpi"><span>PSP</span><b>${m.outlets.PSP}</b></div><div class="psl16-outlet-kpi"><span>PSBK</span><b>${m.outlets.PSBK}</b></div></div>${other}<div class="psl16-outlet-table" style="font-size:9px;font-weight:900;text-transform:uppercase;color:#7b6e70"><span>Produk</span><b>PSK</b><b>PSP</b><b>PSBK</b></div>${rows}</div>`;
+    return `<div class="psl16-outlet-box"><div class="psl16-outlet-title">${esc16(title)}</div><p style="font-size:11px;line-height:1.5;color:#72666a;margin:4px 0 12px">Jumlah stok yang dikirim LAB pada periode terpilih, bukan stok atau penjualan milik outlet. Akumulasi tidak dibawa ke bulan berikutnya.</p><div class="psl16-outlet-grid"><div class="psl16-outlet-kpi"><span>PSK</span><b>${m.outlets.PSK}</b></div><div class="psl16-outlet-kpi"><span>PSP</span><b>${m.outlets.PSP}</b></div><div class="psl16-outlet-kpi"><span>PSBK</span><b>${m.outlets.PSBK}</b></div><div class="psl16-outlet-kpi"><span>CATERING</span><b>${m.outlets.CATERING}</b></div></div>${other}<div class="psl16-outlet-table" style="font-size:9px;font-weight:900;text-transform:uppercase;color:#7b6e70"><span>Produk</span><b>PSK</b><b>PSP</b><b>PSBK</b><b>CATERING</b></div>${rows}</div>`;
   }
   async function appendReport16(start,end,title){
     const root=document.getElementById('reportContent');if(!root)return;
@@ -2595,7 +2595,7 @@ window.PSLLocalDate = function(d){
       <div class="psl18-fund-row"><span>Penjualan Langsung Lab (jika ada)</span><b class="psl18-positive">+${rp18(m.sales)}</b></div>
       <div class="psl18-fund-row"><span>Biaya Produksi & Operasional</span><b class="psl18-negative">-${rp18(m.out)}</b></div>
       <div class="psl18-fund-row psl18-fund-final"><span>Saldo Dana Akhir Periode</span><b class="${cls}">${signedRp18(m.close)}</b></div>
-      <div class="psl18-note"><b>Bukan laporan omzet atau laba/rugi.</b> Papa Sauce Lab adalah pusat produksi. Penjualan langsung hanya dicatat bila ada order langsung. Stock Out ke PSK / PSP / PSBK adalah distribusi internal. Saat ganti bulan, yang dibawa ke periode baru adalah Saldo Dana Akhir periode sebelumnya; Tambah HB bulan baru mulai dari nol.</div>
+      <div class="psl18-note"><b>Bukan laporan omzet atau laba/rugi.</b> Papa Sauce Lab adalah pusat produksi. Penjualan langsung hanya dicatat bila ada order langsung. Stock Out ke PSK / PSP / PSBK / CATERING adalah distribusi internal; CATERING ditangani bos dan bukan sales LAB. Saat ganti bulan, yang dibawa ke periode baru adalah Saldo Dana Akhir periode sebelumnya; Tambah HB bulan baru mulai dari nol.</div>
     </div>`;
   }
 
@@ -3591,7 +3591,8 @@ window.PSLLocalDate = function(d){
   'use strict';
   const MARK='PSL_V30_REPAIR';
   const CANON=['PSK','PSP','PSBK'];
-  const LABEL={PSK:'PSK',PSP:'PSP',PSBK:'PSB'};
+  const LABEL={PSK:'PSK',PSP:'PSP',PSBK:'PSB',CATERING:'CATERING'};
+  const MANUAL_DESTINATIONS=[...CANON,'CATERING'];
   const OWNER=()=>currentRole==='OWNER';
   const date=()=>document.getElementById('operationalDateV5')?.value||PSLLocalDate();
   const today=()=>PSLLocalDate();
@@ -3674,7 +3675,7 @@ window.PSLLocalDate = function(d){
     if(m.distributionId)return alert('Bagian dari nota distribusi. Koreksi seluruh nota melalui fitur pembatalan nota agar tidak terpisah.');
     if(await hasClosedFrom(m.date))return alert('Tanggal ini atau hari setelahnya sudah CLOSED. Buka dari hari terakhir dahulu.');
     const options=PRODUCTS30().map(p=>'<option value="'+esc(p)+'"'+(p===m.product?' selected':'')+'>'+esc(p)+'</option>').join('');
-    show('Koreksi Stock', '<div class="psl30-form"><p>Transaksi asli tetap tersimpan dalam jejak audit. Mengedit tidak menambah produksi fiktif.</p><label>Produk</label><select id="psl30-edit-product">'+options+'</select><label>Jumlah pax</label><input id="psl30-edit-qty" type="number" step="1" min="1" value="'+Number(m.qty||0)+'"><label>Tanggal Bisnis</label><input id="psl30-edit-date" type="date" value="'+esc(m.date)+'"><label>Outlet (jika Stock Out)</label><select id="psl30-edit-outlet"><option value="">LAB / tidak ada outlet</option>'+CANON.map(o=>'<option value="'+o+'"'+(m.outlet===o?' selected':'')+'>'+LABEL[o]+'</option>').join('')+'</select><label>Alasan koreksi</label><input id="psl30-edit-reason" placeholder="Alasan wajib diisi"><button class="btn btn-primary btn-block" onclick="PSL30.saveEdit(\''+esc(id)+'\',false)">Simpan Koreksi</button><button class="btn btn-secondary btn-block" style="margin-top:8px" onclick="PSL30.saveEdit(\''+esc(id)+'\',true)">Batalkan Transaksi Ini</button></div>');
+    show('Koreksi Stock', '<div class="psl30-form"><p>Transaksi asli tetap tersimpan dalam jejak audit. Mengedit tidak menambah produksi fiktif.</p><label>Produk</label><select id="psl30-edit-product">'+options+'</select><label>Jumlah pax</label><input id="psl30-edit-qty" type="number" step="1" min="1" value="'+Number(m.qty||0)+'"><label>Tanggal Bisnis</label><input id="psl30-edit-date" type="date" value="'+esc(m.date)+'"><label>Outlet (jika Stock Out)</label><select id="psl30-edit-outlet"><option value="">LAB / tidak ada outlet</option>'+MANUAL_DESTINATIONS.map(o=>'<option value="'+o+'"'+((m.destinationOutlet||m.outlet)===o?' selected':'')+'>'+LABEL[o]+'</option>').join('')+'</select><label>Alasan koreksi</label><input id="psl30-edit-reason" placeholder="Alasan wajib diisi"><button class="btn btn-primary btn-block" onclick="PSL30.saveEdit(\''+esc(id)+'\',false)">Simpan Koreksi</button><button class="btn btn-secondary btn-block" style="margin-top:8px" onclick="PSL30.saveEdit(\''+esc(id)+'\',true)">Batalkan Transaksi Ini</button></div>');
   }
   async function saveEdit(id,voidOnly){
     if(!OWNER())return alert('Hanya OWNER.');
@@ -3688,7 +3689,7 @@ window.PSLLocalDate = function(d){
     if(reason.length<5)return alert('Alasan minimal 5 karakter.');
     if(!voidOnly&&(!PRODUCTS30().includes(product)||!integer(qty)||qty<1||!validDate(target)))return alert('Produk, jumlah, atau tanggal tidak valid.');
     if(await hasClosedFrom(old.date)||(!voidOnly&&await hasClosedFrom(target)))return alert('Tanggal ini atau tanggal setelahnya masih CLOSED. Buka seluruh tanggal terkait lebih dulu.');
-    if(!voidOnly&&old.type==='stockout'&&old.outlet&&!CANON.includes(outlet))return alert('Pilih outlet tujuan.');
+    if(!voidOnly&&old.type==='stockout'&&(old.destinationOutlet||old.outlet)&&!MANUAL_DESTINATIONS.includes(outlet))return alert('Pilih outlet tujuan.');
     if(!confirm(voidOnly?'Batalkan pergerakan '+old.qty+' pax?':'Simpan koreksi '+old.product+' '+old.qty+' → '+product+' '+qty+' pax?'))return;
     const changeId=uid(),now=new Date().toISOString();
     const updated={...old,status:'CORRECTED',correctedAt:now,correctedBy:currentRole,correctionReason:reason,correctedTo:voidOnly?null:changeId+'-new'};
@@ -4326,12 +4327,12 @@ window.PSLLocalDate = function(d){
     for(const t of ts)monthsSet.add(t.date.slice(0,7));
     for(const m of ms)monthsSet.add(m.date.slice(0,7));
     const monthsList=Array.from(monthsSet).sort().reverse().slice(0,36).sort();
-    const result={schema:'psl-boss-v1',appVersion:52,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
+    const result={schema:'psl-boss-v1',appVersion:53,generatedAt:new Date().toISOString(),asOf,months:{},quality:'UNVERIFIED_PHYSICAL_STOCK'};
     for(const mon of monthsList){
       const [year,month]=mon.split('-').map(Number);
       const last=mon===asOf.slice(0,7)?Number(asOf.slice(-2)):new Date(Date.UTC(year,month,0)).getUTCDate();
       const first=mon+'-01';
-      const daily=Array.from({length:last},(_,i)=>({day:pad(i+1),date:mon+'-'+pad(i+1),production:0,stockOut:0,sales:0,expenses:0,hbAdd:0,openingHB:0,closingHB:0,expenseCategories:{},details:[],detailsTruncated:false,outletQty:{PSK:0,PSP:0,PSB:0},outletDetails:[]}));
+      const daily=Array.from({length:last},(_,i)=>({day:pad(i+1),date:mon+'-'+pad(i+1),production:0,stockOut:0,sales:0,expenses:0,hbAdd:0,openingHB:0,closingHB:0,expenseCategories:{},details:[],detailsTruncated:false,outletQty:{PSK:0,PSP:0,PSB:0,CATERING:0},outletDetails:[]}));
       const byDay=Object.fromEntries(daily.map(x=>[x.date,x]));
       const monthTx=ts.filter(x=>x.date.startsWith(mon));
       const m={sales:0,expenses:0,hbAdd:0,production:0,stockOut:0,distributed:0,categories:{},products:{},outlets:[],daily,openingHB:openingAt(first),closingHB:null};
@@ -4374,7 +4375,7 @@ window.PSLLocalDate = function(d){
         for(const move of inMonth){
           if(move.type!=='stockout'||(!move.distributionId&&!move.destinationOutlet&&!move.outlet))continue;
           const outlet=String(move.destinationOutlet||move.outlet||'').replace('PSBK','PSB');
-          if(!['PSK','PSP','PSB'].includes(outlet))continue;
+          if(!['PSK','PSP','PSB','CATERING'].includes(outlet))continue;
           const key=outlet+'|'+p;
           outletTotals[key]=(outletTotals[key]||0)+safeNum(move.qty);
           m.distributed+=safeNum(move.qty);
