@@ -4056,7 +4056,7 @@ window.PSLLocalDate = function(d){
       tx.objectStore('corrections').put({...note,status:'CANCELLED',cancelledAt:now,cancelReason:reason});
       tx.objectStore('corrections').add({id:uid(),action:'CANCEL_DISTRIBUTION_NOTE',originalId:id,date:note.date,time:now,reason,user:currentRole,archivedMovements:line});
     });
-    UI.closeModal('detail');await refresh();alert('Nota dibatalkan secara utuh. Tidak ada produksi tambahan.');
+    UI.closeModal('detail');await refresh();await fastHistory().catch(console.error);alert('Nota dibatalkan secara utuh. Tidak ada produksi tambahan.');
   }
   async function shareNote(id){
     const r=await dbGet('corrections',id);
@@ -4089,6 +4089,223 @@ window.PSLLocalDate = function(d){
     if(navigator.share){try{await navigator.share({title:'Kartu Stok Papa Sauce Lab',text});return;}catch(e){}}
     if(navigator.clipboard){await navigator.clipboard.writeText(text);alert('Kartu stok disalin.');}
   }
+
+  // PSL v54: import a finished distribution table, or split available LAB stock
+  // evenly without pretending that unknown outlet balances are zero.
+  const fastEl=id=>document.getElementById('psl54-'+id);
+  const fastSum=a=>a.reduce((s,x)=>s+x,0);
+  const fastInt=v=>/^\d{1,5}$/.test(String(v??'').trim())&&Number(v)<=99999;
+  const fastDate=d=>validDate(d)&&new Date(d+'T12:00:00').getDate()===Number(d.slice(-2));
+  function fastParse(text){
+    const raw=String(text||'').replace(/[|│*]/g,' ').replace(/[–—]/g,'-');
+    const rows={},conflicts=new Set();
+    const header=/\b(?:produk|menu)\s+PSK\s+PSP\s+PSB[K]?\s+total\b/i.test(raw);
+    const months=['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'];
+    let parsedDate='';
+    const written=raw.match(/\b(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\s+(\d{4})\b/i);
+    const iso=raw.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+    const slash=raw.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/);
+    if(written)parsedDate=written[3]+'-'+String(months.indexOf(written[2].toLowerCase())+1).padStart(2,'0')+'-'+written[1].padStart(2,'0');
+    else if(iso)parsedDate=iso[0];
+    else if(slash)parsedDate=slash[3]+'-'+slash[2].padStart(2,'0')+'-'+slash[1].padStart(2,'0');
+    for(const line of raw.split(/\r?\n/)){
+      const m=line.trim().match(/^([a-z][a-z ]+?)\s+(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})\s*$/i);
+      if(!m)continue;
+      const product=normalizeProduct(m[1]),n=m.slice(2).map(Number);
+      if(!PRODUCTS30().includes(product)||conflicts.has(product))continue;
+      if(fastSum(n.slice(0,3))!==n[3]||(rows[product]&&String(rows[product])!==String(n))){
+        delete rows[product];conflicts.add(product);continue;
+      }
+      rows[product]=n;
+    }
+    const gt=raw.match(/\btotal\s+distribusi\s*[:=]?\s*(\d{1,6})\s*pax\b/i);
+    const footer=raw.match(/^\s*total\s+(\d{1,6})\s+(\d{1,6})\s+(\d{1,6})\s+(\d{1,6})\s*$/im);
+    return {rows,header,date:parsedDate,grand:gt?Number(gt[1]):footer?Number(footer[4]):null,footer:footer?footer.slice(1).map(Number):null};
+  }
+  function fastEqual(quantities){
+    const totals=[0,0,0];let cursor=0;
+    return quantities.map(q=>{
+      const base=Math.floor(q/3),split=[base,base,base];
+      for(let j=0;j<3;j++)totals[j]+=base;
+      for(let k=0;k<q%3;k++){
+        let chosen=cursor;
+        for(let j=0;j<3;j++){const idx=(cursor+j)%3;if(totals[idx]<totals[chosen])chosen=idx}
+        totals[chosen]++;split[chosen]++;cursor=(chosen+1)%3;
+      }
+      return [...split,q];
+    });
+  }
+  let fastMode='',fastGrand=null,fastFooter=null,fastSequence=0,fastPhotoKey='',fastReading=false,fastSaving=false;
+  function fastReviewReset(){const el=fastEl('review');if(el)el.checked=false;}
+  function fastStatus(msg){fastEl('status').textContent=msg;}
+  function fastRows(rows){
+    fastEl('rows').innerHTML=PRODUCTS30().map((p,i)=>'<tr><td>'+esc(p)+'</td>'+[0,1,2,3].map(j=>'<td><input aria-label="'+esc(p)+' '+['PSK','PSP','PSB','Total'][j]+'" id="psl54-cell-'+i+'-'+j+'" inputmode="numeric" type="number" min="0" max="99999" step="1" value="'+(rows[p]?.[j]??'')+'" placeholder="?"></td>').join('')+'</tr>').join('');
+    fastEl('review').checked=false;
+    fastTotals();
+  }
+  function fastValues(){
+    return PRODUCTS30().map((product,i)=>{
+      const values=[0,1,2,3].map(j=>fastEl('cell-'+i+'-'+j)?.value??'');
+      return {product,values,valid:values.every(fastInt),split:values.slice(0,3).map(Number),qty:Number(values[3])};
+    });
+  }
+  function fastTotals(){
+    const rows=fastValues(),valid=rows.every(x=>x.valid&&fastSum(x.split)===x.qty);
+    const totals=[0,1,2].map(j=>fastSum(rows.filter(x=>x.valid).map(x=>x.split[j])));
+    const grand=fastSum(totals);
+    fastEl('totals').textContent='PSK '+totals[0]+' · PSP '+totals[1]+' · PSB '+totals[2]+' · '+grand+' pax';
+    let error=!valid?'Lengkapi angka dan pastikan jumlah setiap baris cocok.':null;
+    if(!error&&fastGrand!==null&&grand!==fastGrand)error='Jumlah tabel '+grand+' tidak sama dengan angka total screenshot '+fastGrand+'. Periksa kembali.';
+    if(!error&&fastFooter&&String([...totals,grand])!==String(fastFooter))error='Total per outlet tidak sama dengan baris TOTAL pada screenshot.';
+    fastEl('check').textContent=error||(grand?'Jumlah tabel cocok. Verifikasi dengan screenshot atau stok LAB.':'Belum ada stok yang dibagi.');
+    fastEl('check').style.color=error?'#a01830':'#176b43';
+    fastEl('save').disabled=!!error||!grand||fastReading||fastSaving||!fastMode;
+    return {rows,totals,grand,error};
+  }
+  function fastApply(text,source){
+    const parsed=fastParse(text);
+    fastMode=source;fastGrand=parsed.grand;fastFooter=parsed.footer;
+    fastEl('expected').value=parsed.grand??'';
+    // A table without the correct header has no trustworthy column order.
+    const rows=parsed.header?parsed.rows:{};
+    if(parsed.date&&fastDate(parsed.date))fastEl('date').value=parsed.date;
+    else fastEl('date').value='';
+    fastRows(rows);
+    fastStatus((parsed.header?Object.keys(rows).length+'/6 produk terbaca.':'Urutan kolom PSK, PSP, PSB belum terbaca. Isi/koreksi tabel manual.')+(parsed.date?' Tanggal foto: '+parsed.date+'.':' Tanggal belum terbaca; pilih tanggal yang benar.')+' Cocokkan sebelum simpan.');
+  }
+  async function fastPhoto(file){
+    if(!file||fastSaving)return;
+    const seq=++fastSequence;
+    fastReading=true;fastMode='photo';fastPhotoKey='';
+    fastGrand=null;fastFooter=null;fastEl('expected').value='';fastEl('date').value='';
+    fastRows({});fastEl('source').value='';
+    const img=fastEl('image');
+    if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);
+    img.dataset.url=URL.createObjectURL(file);img.src=img.dataset.url;img.hidden=false;
+    fastStatus('Membaca screenshot distribusi…');
+    const run=async()=>{
+      const canvas=await preparePhoto31(file);
+      let best='',score=-1;
+      const read=async c=>{
+        if(!c)return;
+        const txt=await recognizeCanvas31(c);
+        const parsed=fastParse(txt);
+        const n=Object.keys(parsed.rows).length+(parsed.header?20:0)+(parsed.date?1:0);
+        if(n>score){best=txt;score=n}
+      };
+      let err=null;
+      try{await read(contrastPhoto31(canvas))}catch(e){err=e}
+      if(score<27)try{await read(canvas)}catch(e){err=err||e}
+      if(score<20){
+        const native=await recognizeNative31(canvas);
+        if(native){const parsed=fastParse(native),n=Object.keys(parsed.rows).length+(parsed.header?20:0)+(parsed.date?1:0);if(n>score){best=native;score=n}}
+      }
+      if(seq!==fastSequence)return;
+      if(!best)throw err||Error('Tabel belum terbaca');
+      fastPhotoKey=[file.name,file.size,file.lastModified].join(':');
+      fastEl('source').value=best;
+      fastApply(best,'photo');
+    };
+    const task=ocrTail31.catch(()=>{}).then(run);
+    ocrTail31=task.catch(()=>{});
+    let timeout;
+    try{await Promise.race([task,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('OCR terlalu lama')),60000)})]);}
+    catch(e){if(seq===fastSequence){fastSequence++;fastReading=false;fastStatus('Foto belum terbaca: '+String(e.message||e)+'. Isi tabel atau tempel teks secara manual.');fastTotals()}}
+    finally{clearTimeout(timeout);if(seq===fastSequence){fastReading=false;fastTotals()}}
+  }
+  async function fastCalculate(){
+    if(fastReading||fastSaving)return;
+    const d=fastEl('date').value||date();
+    if(!fastDate(d))return alert('Pilih tanggal yang valid.');
+    const seq=++fastSequence;fastMode='equal';fastPhotoKey='';fastGrand=null;fastFooter=null;
+    fastEl('expected').value='';fastEl('source').value='';fastEl('date').value=d;
+    fastRows({});fastEl('file').value='';const img=fastEl('image');if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);img.removeAttribute('src');delete img.dataset.url;img.hidden=true;
+    const lab=movementsLevel(await allMoves(),d);
+    if(seq!==fastSequence)return;
+    if(PRODUCTS30().some(p=>!Number.isSafeInteger(Number(lab[p]||0))||Number(lab[p]||0)<0)){fastRows({});return fastStatus('Stok LAB negatif/tidak valid. Audit stok dahulu.')}
+    const splits=fastEqual(PRODUCTS30().map(p=>Number(lab[p]||0)));
+    fastRows(Object.fromEntries(PRODUCTS30().map((p,i)=>[p,splits[i]])));
+    fastStatus('Pembagian merata dari stok LAB tanggal '+d+'. Sisa outlet tidak diketahui; angka ini jumlah kiriman, bukan saldo outlet.');
+  }
+  const fastSignature=(d,entries)=>d+'|'+PRODUCTS30().map(p=>{const x=entries.find(e=>e.product===p);return p+':'+(x?x.split.join(','):'0,0,0')}).join('|');
+  function fastWrite(d,entries,source,key){
+    const id=uid(),when=new Date().toISOString(),signature=fastSignature(d,entries);
+    const list=[];
+    entries.forEach(x=>x.split.forEach((qty,j)=>{if(qty>0)list.push({id:uid(),date:d,datetime:when,product:x.product,qty,type:'stockout',note:'Distribusi '+LABEL[CANON[j]]+' · Nota '+id,outlet:CANON[j],destinationOutlet:CANON[j],movementKind:'outlet_transfer',distributionId:id,user:currentRole,status:'ACTIVE'});}));
+    const receipt={id,action:'DISTRIBUTION_NOTE',date:d,createdAt:when,user:currentRole,entries,outlets:CANON,photoKeys:key?{distribution:key}:{},movementIds:list.map(x=>x.id),status:'CONFIRMED',source,distributionSignature:signature};
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['stock_movements','corrections','snapshots'],'readwrite');
+      let reason='',pending=3;const data={};
+      tx.oncomplete=()=>resolve(receipt);
+      tx.onabort=()=>reject(Error(reason||tx.error?.message||'Penyimpanan dibatalkan'));
+      tx.onerror=()=>{};
+      const deny=msg=>{reason=msg;tx.abort()};
+      for(const name of ['stock_movements','corrections','snapshots']){
+        const req=tx.objectStore(name).getAll();
+        req.onsuccess=()=>{
+          data[name]=req.result;if(--pending)return;
+          try{
+            if(!OWNER())return deny('Hanya OWNER dapat menyimpan.');
+            if(data.snapshots.some(s=>s&&s.date>=d&&s.type!=='period_end'))return deny('Tanggal ini atau sesudahnya sudah CLOSED.');
+            if(data.corrections.some(r=>r.action==='DISTRIBUTION_NOTE'&&r.status==='CONFIRMED'&&(r.distributionSignature===signature||r.date===d&&Array.isArray(r.entries)&&fastSignature(r.date,r.entries)===signature)))return deny('Nota dengan pembagian yang sama sudah tercatat. Jangan input dua kali.');
+            const moves=data.stock_movements;
+            const sameDay=moves.filter(m=>active(m)&&m.date===d&&m.type==='stockout');
+            if(list.every(x=>sameDay.filter(m=>m.product===x.product&&(m.destinationOutlet||m.outlet)===x.outlet).reduce((sum,m)=>sum+Number(m.qty||0),0)===x.qty))return deny('Pembagian yang sama sudah tercatat sebagai stock out hari ini. Periksa riwayat.');
+            const dates=[d,...new Set(moves.filter(m=>active(m)&&m.date>d&&PSL34Boundary(m.date)===PSL34Boundary(d)).map(m=>m.date))];
+            for(const day of dates){
+              const lab=movementsLevel(moves,day);
+              if(entries.some(x=>Number(lab[x.product]||0)<x.qty))return deny('Stok LAB tidak mencukupi pada '+day+'. Periksa produksi/stock out sebelum impor.');
+            }
+            const a=tx.objectStore('stock_movements');list.forEach(m=>a.add(m));tx.objectStore('corrections').add(receipt);
+          }catch(e){deny(String(e.message||e))}
+        };
+      }
+    });
+  }
+  async function fastSave(){
+    if(fastSaving||busy||fastReading)return;
+    if(!OWNER())return alert('Hanya OWNER dapat menyimpan distribusi.');
+    const d=fastEl('date').value,result=fastTotals();
+    if(!fastDate(d))return alert('Pilih tanggal yang benar.');
+    if(result.error||!result.grand||!fastMode)return alert(result.error||'Isi pembagian terlebih dahulu.');
+    if(!fastEl('review').checked)return alert('Centang verifikasi setelah mencocokkan pembagian.');
+    if(!confirm('Catat distribusi '+d+' — '+result.grand+' pax? PSK '+result.totals[0]+', PSP '+result.totals[1]+', PSB '+result.totals[2]+'. Hanya stock out; produksi dan HB tidak berubah.'))return;
+    fastSaving=true;busy=true;fastTotals();
+    try{
+      const entries=result.rows.filter(x=>x.qty>0).map(x=>({product:x.product,qty:x.qty,split:x.split,reported:null}));
+      const r=await fastWrite(d,entries,fastMode,fastPhotoKey);
+      fastMode='';fastRows({});fastStatus('Nota tersimpan: '+result.grand+' pax. Gunakan Riwayat Nota untuk membatalkan jika salah.');
+      try{await refresh();await fastHistory()}catch(e){console.warn('Nota sudah tersimpan; refresh gagal',e)}
+      show('Nota Distribusi Berhasil','<div class="psl30-box"><b>'+esc(d)+' · '+result.grand+' pax</b><p>PSK '+result.totals[0]+' · PSP '+result.totals[1]+' · PSB '+result.totals[2]+'. Stok LAB dikurangi; HB dan produksi tidak berubah.</p><button class="btn btn-primary btn-block" onclick="PSL30.shareNote(\''+r.id+'\')">Bagikan Nota</button><button class="btn btn-secondary btn-block" style="margin-top:8px" onclick="PSL30.cancelNote(\''+r.id+'\')">Batalkan Nota</button></div>');
+    }catch(e){alert('Distribusi gagal: '+String(e.message||e));}
+    finally{fastSaving=false;busy=false;fastTotals()}
+  }
+  async function fastHistory(){
+    const el=fastEl('history');if(!el)return;
+    const d=fastEl('date').value||date();
+    const rows=(await dbGetAll('corrections')).filter(r=>r.action==='DISTRIBUTION_NOTE'&&r.date===d&&r.status==='CONFIRMED');
+    el.innerHTML=rows.length?rows.map(r=>'<div class="psl30-row"><span>'+esc(r.date)+' · '+fastSum(r.entries.map(x=>x.qty))+' pax</span><button class="btn btn-secondary btn-sm" onclick="PSL30.shareNote(\''+esc(r.id)+'\')">Bagikan</button><button class="btn btn-secondary btn-sm" onclick="PSL30.cancelNote(\''+esc(r.id)+'\')">Batal</button></div>').join(''):'<p>Belum ada nota aktif pada tanggal ini.</p>';
+  }
+  function fastInstall(tab,original){
+    const root=document.createElement('section');root.id='psl54-root';root.className='psl30-box';
+    root.innerHTML='<h3>Distribusi Cepat</h3><p>Impor screenshot pembagian atau bagi rata stok LAB tanpa menunggu laporan outlet.</p><label>Tanggal distribusi<input type="date" id="psl54-date" value="'+esc(date())+'"></label><label class="btn btn-secondary btn-block" style="margin:10px 0;display:block;text-align:center">📷 Impor Screenshot Distribusi<input id="psl54-file" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label><img id="psl54-image" hidden alt="Screenshot distribusi" style="max-width:100%;max-height:280px;object-fit:contain;border-radius:8px;margin-bottom:8px"><button id="psl54-equal" class="btn btn-secondary btn-block">Bagi Rata dari Stok LAB</button><details style="margin:10px 0"><summary>Tempel teks tabel dari ChatGPT</summary><textarea id="psl54-source" rows="5" style="width:100%" placeholder="Produk PSK PSP PSB Total"></textarea><button id="psl54-parse" class="btn btn-secondary btn-sm">Baca Tabel</button></details><p id="psl54-status" role="status">Pilih screenshot atau Bagi Rata.</p><div style="max-width:100%;overflow-x:auto"><table class="psl30-table" style="table-layout:fixed"><thead><tr><th style="width:32%">Produk</th><th>PSK</th><th>PSP</th><th>PSB</th><th>Total</th></tr></thead><tbody id="psl54-rows"></tbody></table></div><p id="psl54-totals" style="font-weight:700"></p><label class="psl30-small">Total screenshot (opsional, koreksi jika salah OCR)<input type="number" min="0" step="1" id="psl54-expected" placeholder="Tidak diketahui"></label><p id="psl54-check"></p><label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px"><input type="checkbox" id="psl54-review" style="width:auto"> Tanggal, outlet dan jumlah sudah sesuai.</label><button class="btn btn-primary btn-block" id="psl54-save" disabled>Catat Distribusi</button><details style="margin-top:12px"><summary>Riwayat Nota / Batalkan</summary><div id="psl54-history"></div><button class="btn btn-secondary btn-sm" id="psl54-history-refresh">Muat Riwayat</button></details>';
+    tab.insertBefore(root,original);
+    const style=document.createElement('style');style.textContent='#psl54-root td input{width:100%;min-width:0;padding:6px 2px;font-size:13px;text-align:center}#psl54-root img[hidden]{display:none}#psl54-root button:disabled{opacity:.55}';
+    document.head.appendChild(style);
+    fastEl('file').addEventListener('change',e=>{if(e.target.files?.[0])fastPhoto(e.target.files[0])});
+    fastEl('equal').onclick=()=>fastCalculate().catch(e=>fastStatus(String(e.message||e)));
+    fastEl('parse').onclick=()=>{if(fastReading||fastSaving)return;fastSequence++;fastApply(fastEl('source').value,'text')};
+    fastEl('save').onclick=fastSave;
+    fastEl('history-refresh').onclick=()=>fastHistory().catch(console.error);
+    root.addEventListener('input',e=>{
+      if(e.target.id==='psl54-review')return;
+      if(e.target.id==='psl54-expected'){const v=e.target.value;fastGrand=v===''?null:fastInt(v)?Number(v):NaN;fastFooter=null;}
+      if(e.target.id==='psl54-date')fastHistory().catch(console.error);
+      fastReviewReset();fastTotals();
+    });
+    fastRows({});fastHistory().catch(console.error);
+  }
+
   let installed=false;
   async function render(){
     const list=await allMoves();
@@ -4121,6 +4338,7 @@ window.PSLLocalDate = function(d){
     const opts=PRODUCTS30().map((p,i)=>'<tr><td>'+esc(p)+'</td>'+CANON.map(o=>'<td><input type="number" min="0" step="1" value="" placeholder="?" id="psl30-outlet-'+o+'-'+i+'"></td>').join('')+'<td><input type="number" min="0" step="1" value="0" id="psl30-lab-'+i+'"></td></tr>').join('');
     b.innerHTML='<h3>Smart Bagi Stok — LAB ke 3 Outlet</h3><p>Masukkan foto stok PSK, PSP, PSB. OCR membantu membaca angka, lalu Owner wajib cek hasilnya. Pembagian hanya dicatat setelah satu kali konfirmasi.</p><label>Tanggal distribusi</label><input id="psl30-distribute-date" type="date" value="'+esc(date())+'"><div class="psl30-grid">'+CANON.map(o=>'<label>Foto '+LABEL[o]+'<input type="file" accept="image/*" id="psl30-photo-'+o+'"></label>').join('')+'</div>'+CANON.map(o=>'<div id="psl31-status-'+o+'" class="psl30-small">'+LABEL[o]+': belum dibaca</div><button class="btn btn-secondary btn-sm" style="margin:5px 0" onclick="PSL30.retryPhoto31(\''+o+'\')">Coba Baca Ulang Foto '+LABEL[o]+'</button><details><summary>Tempel teks laporan '+LABEL[o]+' dari WhatsApp</summary><textarea rows="5" id="psl31-text-'+o+'" style="width:100%"></textarea><button class="btn btn-secondary btn-sm" onclick="PSL30.readText31(\''+o+'\')">Baca Teks</button></details>').join('')+'<p id="psl30-scan-note" class="psl30-small">Foto atau teks WhatsApp dapat dibaca. Angka ? belum terbaca, bukan 0.</p><p id="psl30-lab-status" class="psl30-small"></p><div style="max-width:100%;overflow-x:auto"><table class="psl30-table"><tr><th>Produk</th><th>PSK</th><th>PSP</th><th>PSB</th><th>LAB Dibagi</th></tr>'+opts+'</table></div><p class="psl30-warn">Stok pada foto adalah hasil laporan outlet, bukan stok real-time. Periksa foto dan tanggalnya. Jumlah LAB Dibagi tidak boleh melebihi saldo aplikasi.</p><label style="display:block;margin:12px 0"><input id="psl31-review" type="checkbox"> Saya sudah mencocokkan seluruh angka dengan foto. Kolom Babi = Babi Rica.</label><button class="btn btn-primary btn-block" onclick="PSL30.calculate()">Hitung & Preview Nota</button><div id="psl30-preview" style="margin-top:12px"></div>';
     tab.insertBefore(b,tab.children[1]||null);
+    fastInstall(tab,b);
     CANON.forEach(o=>document.getElementById('psl30-photo-'+o)?.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)readPhoto(o,f)}));
     b.addEventListener('input',e=>{if(e.target.id==='psl31-review'||e.target.closest('#psl30-preview'))return;invalidate31()});
     const box=document.createElement('div');box.className='psl30-box';box.id='psl30-stock-box';
